@@ -93,8 +93,11 @@ namespace Doji.UnityProtoGen {
                 writer.AppendLine("}");
             }
 
-            // Generate properties
+            // generate properties
             foreach (var field in msg.Field) {
+                if (IsOneofField(field))
+                    continue;
+
                 var csType = MapType(field);
                 var propertyName = PascalCase(field.Name);
 
@@ -103,6 +106,73 @@ namespace Doji.UnityProtoGen {
                 } else {
                     writer.AppendLine($"  public {csType} {propertyName} {{ get; set; }}");
                 }
+            }
+
+            // generate oneof properties
+            var oneofDecls = msg.OneofDecl;
+            Dictionary<int, int> fieldIndexToOneofIndex = new();
+            for (int i = 0; i < msg.Field.Count; i++) {
+                var f = msg.Field[i];
+                fieldIndexToOneofIndex[i] = f.OneofIndex;
+            }
+
+            for (int oi = 0; oi < oneofDecls.Count; oi++) {
+                var oneof = oneofDecls[oi];
+                string oneofName = PascalCase(oneof.Name);
+                string enumName = $"{oneofName}OneofCase";
+
+                // 1) enum
+                writer.AppendLine($"public enum {enumName} {{ None = 0, {GenerateOneofEnumMembers(oneof, msg, oi)} }}");
+
+                // 2) active-case field
+                writer.AppendLine($"private {enumName} _{LowerFirst(oneofName)}Case = {enumName}.None;");
+                writer.AppendLine($"public {enumName} {oneofName}Case => _{LowerFirst(oneofName)}Case;");
+
+                // 3) backing fields for each variant
+                foreach (var field in GetFieldsInOneof(msg, oi)) {
+                    string csType = MapType(field.Type, field.TypeName);
+                    string memberName = $"_{LowerFirst(oneofName)}{PascalCase(field.Name)}"; // _payloadI
+                    writer.AppendLine($"private {csType} {memberName};");
+                }
+
+                // 4) typed properties for each variant
+                foreach (var field in GetFieldsInOneof(msg, oi)) {
+                    string csType = MapType(field.Type, field.TypeName);
+                    string propName = PascalCase(field.Name); // I, S, M
+                    string memberName = $"_{LowerFirst(oneofName)}{propName}";
+
+                    string defaultExpr = DefaultValueExpressionForType(field);
+                    writer.AppendLine($"public {csType} {propName}");
+                    writer.AppendLine("{");
+                    // getter
+                    writer.AppendLine($"  get => _{LowerFirst(oneofName)}Case == {enumName}.{propName} ? {memberName} : {defaultExpr};");
+                    // setter
+                    writer.AppendLine("  set");
+                    writer.AppendLine("  {");
+                    writer.AppendLine($"    Clear{oneofName}();");
+                    writer.AppendLine($"    {memberName} = value;");
+                    writer.AppendLine($"    _{LowerFirst(oneofName)}Case = {enumName}.{propName};");
+                    writer.AppendLine("  }");
+                    writer.AppendLine("}");
+                }
+
+                // 5) Clear helper
+                writer.AppendLine($"public void Clear{oneofName}()");
+                writer.AppendLine("{");
+                writer.AppendLine($"  switch (_{LowerFirst(oneofName)}Case) {{");
+                foreach (var field in GetFieldsInOneof(msg, oi)) {
+                    string propName = PascalCase(field.Name);
+                    string memberName = $"_{LowerFirst(oneofName)}{propName}";
+                    // only message+reference types require nulling; primitives can be left alone.
+                    if (field.Type == FieldDescriptorProto.Types.Type.Message || field.Type == FieldDescriptorProto.Types.Type.String || field.Type == FieldDescriptorProto.Types.Type.Bytes)
+                        writer.AppendLine($"    case {enumName}.{propName}: {memberName} = null; break;");
+                    else
+                        writer.AppendLine($"    case {enumName}.{propName}: /* clear primitive */ break;");
+                }
+                writer.AppendLine("    default: break;");
+                writer.AppendLine("  }");
+                writer.AppendLine($"  _{LowerFirst(oneofName)}Case = {enumName}.None;");
+                writer.AppendLine("}");
             }
 
             writer.AppendLine();
@@ -128,6 +198,59 @@ namespace Doji.UnityProtoGen {
             writer.AppendLine("  }"); // end Deserialize
 
             writer.AppendLine("}"); // end class
+        }
+
+        static string GenerateOneofEnumMembers(OneofDescriptorProto oneof, DescriptorProto msg, int oneofIndex) {
+            var members = new List<string>();
+            foreach (var field in GetFieldsInOneof(msg, oneofIndex)) {
+                string name = PascalCase(field.Name);
+                members.Add($"{name} = {field.Number}");
+            }
+
+            // Join entries with commas and ensure trailing comma omitted
+            return string.Join(", ", members);
+        }
+
+        static IEnumerable<FieldDescriptorProto> GetFieldsInOneof(DescriptorProto msg, int oneofIndex) {
+            return msg.Field.Where(field => field.HasOneofIndex && field.OneofIndex == oneofIndex);
+        }
+
+        static bool IsOneofField(FieldDescriptorProto field) {
+            return field.HasOneofIndex;
+        }
+
+        static string DefaultValueExpressionForType(FieldDescriptorProto field) {
+            switch (field.Type) {
+                case FieldDescriptorProto.Types.Type.Double:
+                    return "0D";
+                case FieldDescriptorProto.Types.Type.Float:
+                    return "0F";
+                case FieldDescriptorProto.Types.Type.Int32:
+                case FieldDescriptorProto.Types.Type.Sint32:
+                case FieldDescriptorProto.Types.Type.Sfixed32:
+                    return "0";
+                case FieldDescriptorProto.Types.Type.Int64:
+                case FieldDescriptorProto.Types.Type.Sint64:
+                case FieldDescriptorProto.Types.Type.Sfixed64:
+                    return "0L";
+                case FieldDescriptorProto.Types.Type.Uint32:
+                case FieldDescriptorProto.Types.Type.Fixed32:
+                    return "0U";
+                case FieldDescriptorProto.Types.Type.Uint64:
+                case FieldDescriptorProto.Types.Type.Fixed64:
+                    return "0UL";
+                case FieldDescriptorProto.Types.Type.Bool:
+                    return "false";
+                case FieldDescriptorProto.Types.Type.String:
+                    return "\"\"";
+                case FieldDescriptorProto.Types.Type.Bytes:
+                case FieldDescriptorProto.Types.Type.Message:
+                    return "null";
+                case FieldDescriptorProto.Types.Type.Enum:
+                    return $"({NormalizeTypeName(field.TypeName)})0";
+                default:
+                    return "default";
+            }
         }
 
         static string GetReadExpression(FieldDescriptorProto field) {
@@ -231,7 +354,10 @@ $@"case {field.Number}:
         }
 
         static string MapType(FieldDescriptorProto field) {
-            var type = field.Type;
+            return MapType(field.Type, field.TypeName);
+        }
+
+        static string MapType(FieldDescriptorProto.Types.Type type, string typeName) {
             switch (type) {
                 case FieldDescriptorProto.Types.Type.Double:
                     return "double";
@@ -266,7 +392,7 @@ $@"case {field.Number}:
                 case FieldDescriptorProto.Types.Type.Enum:
                 case FieldDescriptorProto.Types.Type.Message:
                     // Strip leading '.' and translate nested package paths to C# namespaces
-                    return NormalizeTypeName(field.TypeName);
+                    return NormalizeTypeName(typeName);
                 default:
                     return "object";
             }
@@ -313,6 +439,13 @@ $@"case {field.Number}:
 
                 return char.ToUpperInvariant(p[0]) + p.Substring(1).ToLowerInvariant();
             }));
+        }
+
+        static string LowerFirst(string text) {
+            if (string.IsNullOrEmpty(text))
+                return text;
+
+            return char.ToLowerInvariant(text[0]) + text.Substring(1);
         }
     }
 }

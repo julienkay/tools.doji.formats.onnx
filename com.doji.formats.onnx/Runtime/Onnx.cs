@@ -411,9 +411,57 @@ namespace Doji.ONNX
 
     public class SimpleShardedDimProto
     {
-        public long DimValue { get; set; }
-        public string DimParam { get; set; }
         public long NumShards { get; set; }
+
+        public enum DimOneofCase
+        {
+            None = 0,
+            DimValue = 1,
+            DimParam = 2
+        }
+
+        private DimOneofCase _dimCase = DimOneofCase.None;
+        public DimOneofCase DimCase => _dimCase;
+
+        private long _dimDimValue;
+        private string _dimDimParam;
+        public long DimValue
+        {
+            get => _dimCase == DimOneofCase.DimValue ? _dimDimValue : 0L;
+            set
+            {
+                ClearDim();
+                _dimDimValue = value;
+                _dimCase = DimOneofCase.DimValue;
+            }
+        }
+
+        public string DimParam
+        {
+            get => _dimCase == DimOneofCase.DimParam ? _dimDimParam : "";
+            set
+            {
+                ClearDim();
+                _dimDimParam = value;
+                _dimCase = DimOneofCase.DimParam;
+            }
+        }
+
+        public void ClearDim()
+        {
+            switch (_dimCase)
+            {
+                case DimOneofCase.DimValue: /* clear primitive */
+                    break;
+                case DimOneofCase.DimParam:
+                    _dimDimParam = null;
+                    break;
+                default:
+                    break;
+            }
+
+            _dimCase = DimOneofCase.None;
+        }
 
         public static SimpleShardedDimProto Deserialize(Stream stream)
         {
@@ -984,9 +1032,57 @@ namespace Doji.ONNX
         {
             public class Dimension
             {
-                public long DimValue { get; set; }
-                public string DimParam { get; set; }
                 public string Denotation { get; set; }
+
+                public enum ValueOneofCase
+                {
+                    None = 0,
+                    DimValue = 1,
+                    DimParam = 2
+                }
+
+                private ValueOneofCase _valueCase = ValueOneofCase.None;
+                public ValueOneofCase ValueCase => _valueCase;
+
+                private long _valueDimValue;
+                private string _valueDimParam;
+                public long DimValue
+                {
+                    get => _valueCase == ValueOneofCase.DimValue ? _valueDimValue : 0L;
+                    set
+                    {
+                        ClearValue();
+                        _valueDimValue = value;
+                        _valueCase = ValueOneofCase.DimValue;
+                    }
+                }
+
+                public string DimParam
+                {
+                    get => _valueCase == ValueOneofCase.DimParam ? _valueDimParam : "";
+                    set
+                    {
+                        ClearValue();
+                        _valueDimParam = value;
+                        _valueCase = ValueOneofCase.DimParam;
+                    }
+                }
+
+                public void ClearValue()
+                {
+                    switch (_valueCase)
+                    {
+                        case ValueOneofCase.DimValue: /* clear primitive */
+                            break;
+                        case ValueOneofCase.DimParam:
+                            _valueDimParam = null;
+                            break;
+                        default:
+                            break;
+                    }
+
+                    _valueCase = ValueOneofCase.None;
+                }
 
                 public static Dimension Deserialize(Stream stream)
                 {
@@ -1195,12 +1291,106 @@ namespace Doji.ONNX
             }
         }
 
-        public Doji.ONNX.TypeProto.Types.Tensor TensorType { get; set; }
-        public Doji.ONNX.TypeProto.Types.Sequence SequenceType { get; set; }
-        public Doji.ONNX.TypeProto.Types.Map MapType { get; set; }
-        public Doji.ONNX.TypeProto.Types.Optional OptionalType { get; set; }
-        public Doji.ONNX.TypeProto.Types.SparseTensor SparseTensorType { get; set; }
         public string Denotation { get; set; }
+
+        public enum ValueOneofCase
+        {
+            None = 0,
+            TensorType = 1,
+            SequenceType = 4,
+            MapType = 5,
+            OptionalType = 9,
+            SparseTensorType = 8
+        }
+
+        private ValueOneofCase _valueCase = ValueOneofCase.None;
+        public ValueOneofCase ValueCase => _valueCase;
+
+        private Doji.ONNX.TypeProto.Types.Tensor _valueTensorType;
+        private Doji.ONNX.TypeProto.Types.Sequence _valueSequenceType;
+        private Doji.ONNX.TypeProto.Types.Map _valueMapType;
+        private Doji.ONNX.TypeProto.Types.Optional _valueOptionalType;
+        private Doji.ONNX.TypeProto.Types.SparseTensor _valueSparseTensorType;
+        public Doji.ONNX.TypeProto.Types.Tensor TensorType
+        {
+            get => _valueCase == ValueOneofCase.TensorType ? _valueTensorType : null;
+            set
+            {
+                ClearValue();
+                _valueTensorType = value;
+                _valueCase = ValueOneofCase.TensorType;
+            }
+        }
+
+        public Doji.ONNX.TypeProto.Types.Sequence SequenceType
+        {
+            get => _valueCase == ValueOneofCase.SequenceType ? _valueSequenceType : null;
+            set
+            {
+                ClearValue();
+                _valueSequenceType = value;
+                _valueCase = ValueOneofCase.SequenceType;
+            }
+        }
+
+        public Doji.ONNX.TypeProto.Types.Map MapType
+        {
+            get => _valueCase == ValueOneofCase.MapType ? _valueMapType : null;
+            set
+            {
+                ClearValue();
+                _valueMapType = value;
+                _valueCase = ValueOneofCase.MapType;
+            }
+        }
+
+        public Doji.ONNX.TypeProto.Types.Optional OptionalType
+        {
+            get => _valueCase == ValueOneofCase.OptionalType ? _valueOptionalType : null;
+            set
+            {
+                ClearValue();
+                _valueOptionalType = value;
+                _valueCase = ValueOneofCase.OptionalType;
+            }
+        }
+
+        public Doji.ONNX.TypeProto.Types.SparseTensor SparseTensorType
+        {
+            get => _valueCase == ValueOneofCase.SparseTensorType ? _valueSparseTensorType : null;
+            set
+            {
+                ClearValue();
+                _valueSparseTensorType = value;
+                _valueCase = ValueOneofCase.SparseTensorType;
+            }
+        }
+
+        public void ClearValue()
+        {
+            switch (_valueCase)
+            {
+                case ValueOneofCase.TensorType:
+                    _valueTensorType = null;
+                    break;
+                case ValueOneofCase.SequenceType:
+                    _valueSequenceType = null;
+                    break;
+                case ValueOneofCase.MapType:
+                    _valueMapType = null;
+                    break;
+                case ValueOneofCase.OptionalType:
+                    _valueOptionalType = null;
+                    break;
+                case ValueOneofCase.SparseTensorType:
+                    _valueSparseTensorType = null;
+                    break;
+                default:
+                    break;
+            }
+
+            _valueCase = ValueOneofCase.None;
+        }
 
         public static TypeProto Deserialize(Stream stream)
         {
