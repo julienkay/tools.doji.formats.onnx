@@ -14,6 +14,7 @@ Use this checklist when implementing or reviewing the generator.
 - [ ] `ProtoReader.ReadDouble`
 - [ ] `ProtoReader.ReadString`
 - [ ] `ProtoReader.ReadBytes`
+- [ ] `ProtoReader.SkipBytes`
 - [ ] `ProtoReader.SkipField`
 - [ ] non-seekable stream skipping
 

@@ -2,6 +2,13 @@
 
 This directory documents the build-time protobuf generator, the small generated-code runtime, and ONNX-specific parsing requirements.
 
+## Documentation Maintenance
+
+- Keep root `AGENTS.md` focused on durable, cross-cutting instructions for agents.
+- Put feature-specific behavior, examples, implementation sketches, and testing details in the matching document in this directory.
+- When adding or changing generator behavior, update the relevant topic document and add or adjust entries in [Implementation Checklist](implementation-checklist.md) when the behavior is checklist-worthy.
+- When adding a new documentation topic, link it from this index and place it in the recommended reading order if future project-level changes should consider it.
+
 ## Recommended Reading Order
 
 1. [Architecture](architecture.md) - Start here for the project shape, dependency boundaries, and high-level generation flow.

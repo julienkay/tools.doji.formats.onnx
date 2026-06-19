@@ -64,6 +64,11 @@ namespace Doji.ONNX {
             return buffer;
         }
 
+        public static void SkipBytes(Stream stream) {
+            uint length = ReadVarint32(stream);
+            stream.Seek(length, SeekOrigin.Current);
+        }
+
         public static void SkipField(Stream stream, int wireType) {
             switch (wireType) {
                 case 0: // varint
@@ -73,8 +78,7 @@ namespace Doji.ONNX {
                     stream.Seek(8, SeekOrigin.Current);
                     break;
                 case 2: // length-delimited
-                    uint length = ReadVarint32(stream);
-                    stream.Seek(length, SeekOrigin.Current);
+                    SkipBytes(stream);
                     break;
                 case 5: // fixed32
                     stream.Seek(4, SeekOrigin.Current);
@@ -94,6 +98,12 @@ namespace Doji.ONNX {
             var buffer = new byte[8];
             stream.Read(buffer, 0, 8);
             return BitConverter.ToDouble(buffer, 0);
+        }
+    }
+
+    public static class ProtoBytesExtensions {
+        public static string ToStringUtf8(this byte[] bytes) {
+            return bytes == null ? null : Encoding.UTF8.GetString(bytes);
         }
     }
 }
