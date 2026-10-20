@@ -1,125 +1,41 @@
-# Testing Guide
+# Testing
 
-Testing should cover both protobuf wire-format correctness and ONNX-specific behavior.
+EditMode tests live in `tools.doji.formats.onnx/Tests/Editor`. They build
+protobuf bytes in memory and need no model files or Editor import APIs.
 
-## Recommended test layers
+## Running
 
-### 1. Runtime primitive tests
+Open `projects/Onnx` and run **Window > General > Test Runner > EditMode**. The
+companion project lists the package in `testables`.
 
-Test `ProtoReader` directly:
+From the command line, with no Editor open on the project:
 
-- varint32
-- varint64
-- malformed varints
-- zig-zag decoding
-- fixed32
-- fixed64
-- float
-- double
-- strings
-- bytes
-- skipping unknown fields
-
-### 2. Small schema tests
-
-Create small `.proto` files that exercise individual features:
-
-- scalar fields
-- repeated scalar fields
-- packed repeated scalar fields
-- repeated messages
-- nested messages
-- nested enums
-- oneof fields
-- bytes fields
-- unknown fields
-
-### 3. Comparison tests
-
-For test-only code, generate official C# classes with `Google.Protobuf` and compare selected parsed values against the lite generated classes.
-
-### 4. ONNX fixture tests
-
-Use small ONNX models and validate:
-
-- model IR version
-- producer name/version
-- graph name
-- graph inputs
-- graph outputs
-- node count
-- initializer tensor metadata
-- tensor raw data lengths
-- type information
-
-## Oneof tests
-
-Test that last case wins:
-
-```protobuf
-message Example {
-  oneof payload {
-    int32 i = 1;
-    string s = 2;
-  }
-}
+```bash
+unity test projects/Onnx --mode EditMode
 ```
 
-Wire data containing `i` then `s` should result in:
+## Test files
 
-```csharp
-msg.PayloadCase == Example.PayloadOneofCase.S
-msg.S == "..."
-msg.I == 0
-```
+| File | Covers |
+|---|---|
+| `ProtoReaderTests.cs` | Varints (including 10-byte negative int32), tags, zig-zag, little-endian fixed values, short reads, length limits, skipping each wire type, `EnsureSeekable` |
+| `GeneratedParserTests.cs` | Generated `Onnx.cs`: enum values, negative int32, packed and unpacked repeated scalars, unknown fields, wire-type mismatches, nested and merged messages, bounds errors, oneofs, non-seekable and short-read streams, sealed types |
+| `OnnxModelSignatureReaderTests.cs` | Streaming signature reads, payload skipping, bounds errors |
+| `ProtoTestStreams.cs` | Helpers: `ProtoWriter` builds wire bytes; `TrickleStream` returns one byte per read and can refuse seeking |
 
-## Repeated packed tests
+## Rules
 
-Ensure both forms are accepted:
+- Every parsing change gets a focused test, including unknown-field skipping.
+- Write the test against wire bytes from `ProtoWriter`, not against another
+  parser's output.
+- Malformed input must throw `InvalidDataException` or `EndOfStreamException`,
+  never hang, over-allocate, or read into a sibling field.
 
-```protobuf
-repeated int32 values = 1;
-```
+## Checking against the official parser
 
-Test:
-
-```text
-[tag][value][tag][value]
-```
-
-and:
-
-```text
-[tag][length][value][value]
-```
-
-## Nested message tests
-
-Example schema:
-
-```protobuf
-message Outer {
-  message Inner {
-    int32 value = 1;
-  }
-
-  Inner inner = 1;
-}
-```
-
-Expected generated type reference:
-
-```csharp
-Outer.Types.Inner
-```
-
-## Unknown field tests
-
-Create a payload with a known field plus an unknown field:
-
-```text
-field 1: known int32
-field 99: unknown string
-```
-
-Generated parser should skip field 99 and still parse field 1.
+Before a release or after a generator change, compare the generated parser with
+`Google.Protobuf`: generate official classes with
+`protoc --csharp_out <dir> -I onnx onnx/onnx.proto3`, parse the same bytes with
+both, and compare every field. Use real models and random `ModelProto`s
+serialized by the official library. This check is not part of the package
+because the package must not depend on `Google.Protobuf`.

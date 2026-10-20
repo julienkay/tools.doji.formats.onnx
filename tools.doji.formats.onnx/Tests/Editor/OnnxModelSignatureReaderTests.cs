@@ -25,7 +25,7 @@ namespace Doji.ONNX.Editor.Tests
             Assert.That(signature.Inputs, Has.Length.EqualTo(1));
             var input = signature.Inputs[0];
             Assert.That(input.Name, Is.EqualTo("input"));
-            Assert.That(input.ElementType, Is.EqualTo(1));
+            Assert.That(input.ElementType, Is.EqualTo(TensorProto.Types.DataType.Float));
             Assert.That(input.Dimensions, Has.Length.EqualTo(4));
             Assert.That(input.Dimensions[0].DimValue, Is.EqualTo(1));
             Assert.That(input.Dimensions[1].DimParam, Is.EqualTo("batch"));
@@ -133,6 +133,40 @@ namespace Doji.ONNX.Editor.Tests
             Assert.That(dimension.DimParam, Is.Null);
             Assert.That(dimension.IsDynamic, Is.True);
             Assert.That(dimension.IsNamed, Is.False);
+        }
+
+        [Test]
+        public void ReadSignature_DimensionOneof_LastCaseWins()
+        {
+            var model = BuildModel(graph =>
+            {
+                WriteGraphInput(graph, "input", 1, new DimensionSpec(4, "batch"));
+            });
+
+            var dimension = ReadSignature(model).Inputs[0].Dimensions[0];
+
+            Assert.That(dimension.DimParam, Is.EqualTo("batch"));
+            Assert.That(dimension.DimValue.HasValue, Is.False);
+        }
+
+        [Test]
+        public void ReadSignature_FieldCrossingGraphEnd_Throws()
+        {
+            // A 3-byte graph whose name field declares 5 bytes.
+            var bytes = new ProtoWriter()
+                .Tag(7, 2).RawVarint(3).RawBytes(new byte[] { 0x12, 0x05, 0x41 })
+                .String(2, "producer")
+                .ToArray();
+
+            Assert.Throws<InvalidDataException>(() => OnnxModelSignatureReader.ReadSignature(new MemoryStream(bytes)));
+        }
+
+        [Test]
+        public void ReadSignature_NonSeekableStream_Throws()
+        {
+            var bytes = new ProtoWriter().String(2, "producer").ToArray();
+
+            Assert.Throws<ArgumentException>(() => OnnxModelSignatureReader.ReadSignature(new TrickleStream(bytes, canSeek: false)));
         }
 
         static OnnxModelSignature ReadSignature(BuiltModel model)

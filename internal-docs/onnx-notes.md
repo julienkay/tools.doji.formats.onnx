@@ -1,72 +1,48 @@
 # ONNX Notes
 
-ONNX `.onnx` files are protobuf binary files based on `onnx.proto3`.
+ONNX `.onnx` files are protobuf binary files of `onnx.ModelProto`, defined in
+`onnx/onnx.proto3`.
 
-## Why ONNX is a good fit
+## Schema features ONNX uses
 
-ONNX models are structured, schema-driven protobuf files. A generated direct parser can read model metadata and graph structure without shipping the official protobuf runtime.
+- proto3 syntax, one package (`onnx`)
+- top-level messages (`ModelProto`, `GraphProto`, `NodeProto`, `TensorProto`)
+  and top-level enums (`Version`, `OperatorStatus`)
+- nested messages (`TypeProto.Tensor`) and nested enums (`TensorProto.DataType`)
+- repeated fields, packed scalars, oneofs, bytes
 
-## ONNX protobuf characteristics
+ONNX does not use `map<>` (it uses repeated key-value messages such as
+`StringStringEntryProto`), groups, or proto3 `optional`. The generator rejects
+those features rather than half-supporting them.
 
-ONNX uses:
+## Enum values are not in declaration order
 
-- proto3 syntax
-- top-level messages such as `ModelProto`, `GraphProto`, `NodeProto`, `TensorProto`
-- nested messages such as `TypeProto.Tensor`
-- nested enums
-- repeated fields
-- oneof fields
-- bytes fields for raw tensor data
+`AttributeProto.AttributeType` declares `SPARSE_TENSOR = 11` and
+`TYPE_PROTO = 13` before `FLOATS = 6`. Generated enums therefore always carry
+explicit values.
 
-ONNX intentionally does not use protobuf `map<>`. It represents mappings as repeated key-value pair messages.
+## Negative int32 values
 
-## Practical entry point
+`TensorProto.int32_data` stores int8, int16, int32, uint8, uint16, bool,
+float16, and bfloat16 tensors. Negative values occur in real models, and
+protobuf writes them as 10-byte varints. See
+[proto-reader-runtime.md](proto-reader-runtime.md).
 
-A typical load call should be:
+## Size
 
-```csharp
-using var stream = File.OpenRead("model.onnx");
-var model = onnx.ModelProto.Deserialize(stream);
-```
+Protobuf limits a serialized message to 2 GB. Larger models keep tensor data in
+external files (`TensorProto.data_location == External`, with `external_data`
+entries). The package parses those entries but does not open the external
+files.
 
-## Large tensor data
+`ModelProto.Deserialize` reads every field into memory, including
+`raw_data` byte arrays, so memory use is about the size of the file. Use a
+streaming reader such as `OnnxModelSignatureReader` when only metadata is
+needed.
 
-ONNX tensors can store large payloads in fields such as raw data.
+## Updating the schema
 
-Initial generated code likely reads bytes eagerly:
-
-```csharp
-public byte[] RawData { get; set; }
-```
-
-This is correct but may allocate large buffers.
-
-Future optimization options:
-
-- expose `ReadOnlyMemory<byte>`
-- lazy-load selected bytes fields
-- stream tensor data into caller-provided buffers
-- support a `ProtoReader` variant over `ReadOnlySpan<byte>`
-
-## Unknown fields
-
-ONNX evolves over time. Unknown fields should be skipped, not treated as fatal, as long as their wire type is supported.
-
-## Versioning strategy
-
-Generated ONNX classes are tied to a particular `onnx.proto3` revision.
-
-Recommended repository practice:
-
-1. Commit the source `onnx.proto3` version or reference.
-2. Commit generated C# files, or make generation part of build.
-3. Keep tests using representative ONNX models.
-4. Regenerate when upgrading ONNX schema versions.
-
-## Maps
-
-Do not implement special protobuf `map<>` support solely for ONNX. ONNX uses repeated key-value messages instead.
-
-## Groups
-
-Do not support protobuf groups. They are deprecated and not expected in ONNX.
+`onnx/onnx.proto3` is a copy of the upstream schema. To update it, replace the
+file, regenerate `Onnx.cs`, and run the tests. A regenerated file that does not
+compile usually means a name collision or an unsupported feature; fix it in the
+generator.

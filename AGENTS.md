@@ -15,6 +15,7 @@ Unity 6000.6 for development; the package supports 6000.3 LTS and later.
 - No runtime dependency on `Google.Protobuf`, `protobuf-net`, or ONNX Runtime. Only the generator may use `Google.Protobuf`.
 - Change generated code through the generator, never by hand in `Onnx.cs`. Put complex protobuf behavior in the generator, not in `ProtoReader`.
 - Generated parsing stays explicit: `switch (fieldNumber)` and direct field reads; no reflection or runtime schema metadata. Generated types are `partial` and `sealed`.
+- `tools.doji.onnx-model-loader` compiles internal copies of `Onnx.cs` and `ProtoReader.cs`. After changing either (or the generator), run `tools/sync-onnx-parser/sync.sh` in that repository.
 - Correct wire-format handling comes before performance. Each parsing change gets a focused test, including unknown-field skipping.
 - The package is in active development. Prefer the current design over backwards compatibility.
 - Keep documentation about the current design and behavior. Update it with the code; remove temporary notes once the work they track is done.

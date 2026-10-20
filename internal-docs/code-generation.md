@@ -1,257 +1,135 @@
 # Code Generation
 
-This document describes the generated C# shape and the generator helper methods.
+`protoc-gen-unity/Program.cs` turns proto3 descriptors into C#. Change
+generated behavior here, then regenerate `Onnx.cs` (see
+[protoc-gen-unity/README.md](../protoc-gen-unity/README.md)).
 
-## Generation rules
+## Rules
 
-- Generate deterministic output.
-- Preserve proto declaration order where practical.
-- Generate one C# namespace from the proto package.
-- Generate one C# class per protobuf message.
-- Generate one C# enum per protobuf enum.
-- Use `partial` classes so maintainers can add hand-written helpers.
-- Use `sealed` classes by default unless inheritance is explicitly needed.
-- Avoid reflection and dynamic dispatch in generated code.
-- Prefer generated `switch(fieldNumber)` parsing code over generic runtime abstractions.
-- Keep wire-format behavior explicit in generated code.
+- Output is deterministic and uses `\n` line endings on every OS.
+- Proto declaration order is kept.
+- No reflection, no runtime schema metadata. Parsing is a `switch` on the field
+  number with direct reads.
+- Unsupported schema features fail generation with a protoc error: proto2
+  files, groups, `map<>` fields, proto3 `optional` fields, and enum values whose
+  C# names collide.
 
-## Message shape
+## Names
 
-A generated message should look roughly like this:
+| Proto | C# |
+|---|---|
+| package `onnx` | namespace `Doji.ONNX` |
+| field `elem_type` | property `ElemType` (C# keywords get `@`) |
+| enum value `FLOAT8E4M3FN` | `Float8e4m3fn` |
+| enum value `IR_VERSION_2017_10_10` | `IrVersion20171010` |
+| nested `TypeProto.Tensor` | `TypeProto.Types.Tensor` |
+
+Type references come from a symbol table built from every file in the request
+(`TypeNameMap`), keyed by the fully qualified proto name such as
+`.onnx.TypeProto.Tensor`. Generated code writes them with `global::` so a
+property name never shadows a type name.
+
+## Enums
+
+Every member has its explicit schema value, so declaration order does not
+matter (`AttributeType.SparseTensor = 11` is declared before `Floats = 6`).
+Top-level enums (`Version`, `OperatorStatus`) are generated in the namespace;
+nested enums go into the message's `Types` class.
+
+Enum fields are read as `int32`. A value the enum does not declare is kept as
+its number, as in other proto3 runtimes.
+
+## Messages
 
 ```csharp
-public sealed partial class Person
+public sealed partial class GraphProto
 {
-    public int Id { get; set; }
-    public string Name { get; set; } = "";
+    public static partial class Types { /* nested messages and enums */ }
 
-    public static Person Deserialize(Stream stream)
+    public string Name { get; set; }
+    public List<NodeProto> Node { get; } = new List<NodeProto>();
+
+    public static GraphProto Deserialize(Stream stream);
+    public void MergeFrom(Stream stream, long end);
+}
+```
+
+- Classes are `sealed partial`: maintainers and consumers in the same assembly
+  can add members, nobody inherits.
+- Top-level types are `public`. The plugin option `visibility=internal` makes
+  them `internal`; `tools.doji.onnx-model-loader` uses it for its copy.
+- Singular fields are get/set properties. Unset strings, bytes, and messages
+  are `null`; unset numbers and enums are `0`.
+- Repeated fields are get-only lists, created empty.
+
+## Parsing
+
+`Deserialize(Stream)` reads from the current position to the end of the
+stream. It copies a non-seekable stream into memory first
+(`ProtoReader.EnsureSeekable`), then calls `MergeFrom(stream, stream.Length)`.
+
+`MergeFrom(stream, end)` reads fields until the absolute position `end`:
+
+```csharp
+switch (fieldNumber)
+{
+    case 2 when wireType == 2:
+        Name = ProtoReader.ReadString(stream, end);
+        break;
+    case 1 when wireType == 2:
     {
-        var msg = new Person();
-
-        while (stream.Position < stream.Length)
-        {
-            uint tag = ProtoReader.ReadVarint32(stream);
-            int field = (int)(tag >> 3);
-            int wireType = (int)(tag & 7);
-
-            switch (field)
-            {
-                case 1:
-                    msg.Id = (int)ProtoReader.ReadVarint32(stream);
-                    break;
-
-                case 2:
-                    msg.Name = ProtoReader.ReadString(stream);
-                    break;
-
-                default:
-                    ProtoReader.SkipField(stream, wireType);
-                    break;
-            }
-        }
-
-        return msg;
+        long fieldEnd = ProtoReader.ReadLengthDelimitedEnd(stream, end);
+        var item = new NodeProto();
+        item.MergeFrom(stream, fieldEnd);
+        Node.Add(item);
+        break;
     }
+    default:
+        ProtoReader.SkipField(stream, wireType, end);
+        break;
 }
 ```
 
-## Type mapping
+- Each case matches the field number and the expected wire type. A known field
+  with another wire type falls through to `default` and is skipped, like an
+  unknown field.
+- Nested messages parse in place on the same stream, bounded by `fieldEnd`.
+  Nothing is copied into a temporary buffer.
+- After the loop, `ProtoReader.ExpectEnd` throws if a field ran past `end`.
+- A singular message field that occurs twice is merged, as protobuf requires:
+  `(Graph ??= new GraphProto()).MergeFrom(stream, fieldEnd)`.
+- Scalars follow "last value wins".
 
-Generator-side helper:
+### Repeated scalars
 
-```csharp
-static string MapType(FieldDescriptorProto.Types.Type type, string typeName)
-{
-    switch (type)
-    {
-        case FieldDescriptorProto.Types.Type.Double: return "double";
-        case FieldDescriptorProto.Types.Type.Float: return "float";
-        case FieldDescriptorProto.Types.Type.Int32: return "int";
-        case FieldDescriptorProto.Types.Type.Int64: return "long";
-        case FieldDescriptorProto.Types.Type.Uint32: return "uint";
-        case FieldDescriptorProto.Types.Type.Uint64: return "ulong";
-        case FieldDescriptorProto.Types.Type.Sint32: return "int";
-        case FieldDescriptorProto.Types.Type.Sint64: return "long";
-        case FieldDescriptorProto.Types.Type.Fixed32: return "uint";
-        case FieldDescriptorProto.Types.Type.Fixed64: return "ulong";
-        case FieldDescriptorProto.Types.Type.Sfixed32: return "int";
-        case FieldDescriptorProto.Types.Type.Sfixed64: return "long";
-        case FieldDescriptorProto.Types.Type.Bool: return "bool";
-        case FieldDescriptorProto.Types.Type.String: return "string";
-        case FieldDescriptorProto.Types.Type.Bytes: return "byte[]";
-        case FieldDescriptorProto.Types.Type.Enum:
-        case FieldDescriptorProto.Types.Type.Message:
-            return NormalizeTypeName(typeName);
-        default:
-            throw new NotSupportedException($"Unsupported protobuf type: {type}");
-    }
-}
-```
+Proto3 writers pack repeated scalars, but parsers must accept both forms, so
+every packable field gets two cases:
 
-## Type-name normalization
+- wire type 2 (packed): read values until the packed run ends. For fixed-size
+  types the run length must be a multiple of the value size; the list capacity
+  grows once for the whole run.
+- the scalar wire type (unpacked): add one value.
 
-Nested protobuf type names arrive as fully-qualified proto names such as:
+Repeated strings, bytes, and messages are never packed.
 
-```text
-.onnx.TypeProto.Tensor
-```
+### Oneofs
 
-Generated C# uses a `Types` container:
+A oneof `value` generates a `ValueOneofCase` enum (members use field numbers),
+a `ValueCase` property, one backing field per member, and `ClearValue()`.
+Setting a member clears the others; reading an inactive member returns its
+default (`""` for strings). On the wire the last member wins. A message member
+that repeats while it is active is merged.
 
-```text
-onnx.TypeProto.Types.Tensor
-```
+## Read expressions
 
-Basic helper:
-
-```csharp
-static string NormalizeTypeName(string typeName)
-{
-    if (string.IsNullOrEmpty(typeName))
-        return "object";
-
-    typeName = typeName.TrimStart('.');
-
-    var parts = typeName.Split('.');
-    if (parts.Length <= 2)
-        return typeName;
-
-    string ns = parts[0];
-    string root = parts[1];
-    string nested = string.Join(".", parts.Skip(2));
-
-    return $"{ns}.{root}.Types.{nested}";
-}
-```
-
-This simple implementation assumes a one-part proto package such as `onnx`. If the generator later supports arbitrary multi-part packages, it should use descriptor symbol tables rather than guessing from string segments.
-
-## Reading one value
-
-Generator-side helper:
-
-```csharp
-static string SingleReadExpr(FieldDescriptorProto field)
-{
-    switch (field.Type)
-    {
-        case FieldDescriptorProto.Types.Type.Int32:
-            return "(int)ProtoReader.ReadVarint32(stream)";
-        case FieldDescriptorProto.Types.Type.Int64:
-            return "(long)ProtoReader.ReadVarint64(stream)";
-        case FieldDescriptorProto.Types.Type.Uint32:
-            return "ProtoReader.ReadVarint32(stream)";
-        case FieldDescriptorProto.Types.Type.Uint64:
-            return "ProtoReader.ReadVarint64(stream)";
-        case FieldDescriptorProto.Types.Type.Sint32:
-            return "ProtoReader.DecodeZigZag32(ProtoReader.ReadVarint32(stream))";
-        case FieldDescriptorProto.Types.Type.Sint64:
-            return "ProtoReader.DecodeZigZag64(ProtoReader.ReadVarint64(stream))";
-        case FieldDescriptorProto.Types.Type.Bool:
-            return "ProtoReader.ReadVarint32(stream) != 0";
-        case FieldDescriptorProto.Types.Type.String:
-            return "ProtoReader.ReadString(stream)";
-        case FieldDescriptorProto.Types.Type.Bytes:
-            return "ProtoReader.ReadBytes(stream)";
-        case FieldDescriptorProto.Types.Type.Float:
-            return "ProtoReader.ReadFloat(stream)";
-        case FieldDescriptorProto.Types.Type.Double:
-            return "ProtoReader.ReadDouble(stream)";
-        case FieldDescriptorProto.Types.Type.Fixed32:
-            return "ProtoReader.ReadFixed32(stream)";
-        case FieldDescriptorProto.Types.Type.Fixed64:
-            return "ProtoReader.ReadFixed64(stream)";
-        case FieldDescriptorProto.Types.Type.Sfixed32:
-            return "(int)ProtoReader.ReadFixed32(stream)";
-        case FieldDescriptorProto.Types.Type.Sfixed64:
-            return "(long)ProtoReader.ReadFixed64(stream)";
-        case FieldDescriptorProto.Types.Type.Enum:
-            return $"({NormalizeTypeName(field.TypeName)})ProtoReader.ReadVarint32(stream)";
-        case FieldDescriptorProto.Types.Type.Message:
-            return $"{NormalizeTypeName(field.TypeName)}.Deserialize(new MemoryStream(ProtoReader.ReadBytes(stream)))";
-        default:
-            throw new NotSupportedException($"Unsupported field type: {field.Type}");
-    }
-}
-```
-
-## Reading repeated elements
-
-For most types, a repeated element uses the same expression as a non-repeated value:
-
-```csharp
-static string ElementReadExpr(FieldDescriptorProto field)
-{
-    return SingleReadExpr(field);
-}
-```
-
-The important distinction is not the read expression but the surrounding repeated-field code, especially for packed scalar fields.
-
-## Naming helpers
-
-```csharp
-static string PascalCase(string name)
-{
-    if (string.IsNullOrEmpty(name))
-        return name;
-
-    var parts = name.Split('_');
-    for (int i = 0; i < parts.Length; i++)
-    {
-        if (parts[i].Length > 0)
-            parts[i] = char.ToUpperInvariant(parts[i][0]) + parts[i].Substring(1);
-    }
-
-    return string.Join("", parts);
-}
-
-static string LowerFirst(string value)
-{
-    if (string.IsNullOrEmpty(value))
-        return value;
-
-    return char.ToLowerInvariant(value[0]) + value.Substring(1);
-}
-```
-
-## Default values
-
-Generator-side helper:
-
-```csharp
-static string DefaultValueExpressionForType(FieldDescriptorProto field)
-{
-    switch (field.Type)
-    {
-        case FieldDescriptorProto.Types.Type.Double: return "0D";
-        case FieldDescriptorProto.Types.Type.Float: return "0F";
-        case FieldDescriptorProto.Types.Type.Int32:
-        case FieldDescriptorProto.Types.Type.Sint32:
-        case FieldDescriptorProto.Types.Type.Sfixed32:
-            return "0";
-        case FieldDescriptorProto.Types.Type.Int64:
-        case FieldDescriptorProto.Types.Type.Sint64:
-        case FieldDescriptorProto.Types.Type.Sfixed64:
-            return "0L";
-        case FieldDescriptorProto.Types.Type.Uint32:
-        case FieldDescriptorProto.Types.Type.Fixed32:
-            return "0U";
-        case FieldDescriptorProto.Types.Type.Uint64:
-        case FieldDescriptorProto.Types.Type.Fixed64:
-            return "0UL";
-        case FieldDescriptorProto.Types.Type.Bool:
-            return "false";
-        case FieldDescriptorProto.Types.Type.String:
-            return "\"\"";
-        case FieldDescriptorProto.Types.Type.Bytes:
-        case FieldDescriptorProto.Types.Type.Message:
-            return "null";
-        case FieldDescriptorProto.Types.Type.Enum:
-            return $"({NormalizeTypeName(field.TypeName)})0";
-        default:
-            return "default";
-    }
-}
-```
+| Proto type | Wire type | Read |
+|---|---|---|
+| `int32`, enum | 0 | `ReadInt32` (accepts the 10-byte negative form) |
+| `int64` | 0 | `ReadInt64` |
+| `uint32`, `uint64` | 0 | `ReadVarint32`, `ReadVarint64` |
+| `sint32`, `sint64` | 0 | `DecodeZigZag32/64` of the varint |
+| `bool` | 0 | `ReadBool` |
+| `fixed32`, `sfixed32`, `float` | 5 | `ReadFixed32`, cast, `ReadFloat` |
+| `fixed64`, `sfixed64`, `double` | 1 | `ReadFixed64`, cast, `ReadDouble` |
+| `string`, `bytes` | 2 | `ReadString(stream, end)`, `ReadBytes(stream, end)` |
+| message | 2 | `MergeFrom` bounded by `ReadLengthDelimitedEnd` |

@@ -10,6 +10,7 @@ namespace Doji.ONNX
     /// <remarks>
     /// Streams the protobuf wire format and seeks past every field it does not need,
     /// so reading a multi-gigabyte model touches only a few kilobytes.
+    /// A known field with an unexpected wire type is skipped, like an unknown field.
     /// </remarks>
     public static class OnnxModelSignatureReader
     {
@@ -27,295 +28,182 @@ namespace Doji.ONNX
             if (stream == null)
                 throw new ArgumentNullException(nameof(stream));
             if (!stream.CanSeek)
-                throw new InvalidDataException("ONNX signature reading requires a seekable stream.");
+                throw new ArgumentException("ONNX signature reading requires a seekable stream.", nameof(stream));
 
-            while (stream.Position < stream.Length)
+            long end = stream.Length;
+            while (stream.Position < end)
             {
-                uint tag = ProtoReader.ReadVarint32(stream);
+                uint tag = ProtoReader.ReadTag(stream);
                 int field = (int)(tag >> 3);
                 int wireType = (int)(tag & 7);
-                if (field == 7)
-                    return ReadGraphSignature(stream, wireType);
+                if (field == 7 && wireType == 2)
+                    return ReadGraphSignature(stream, ProtoReader.ReadLengthDelimitedEnd(stream, end));
 
-                SkipField(stream, wireType);
+                ProtoReader.SkipField(stream, wireType, end);
             }
 
             return new OnnxModelSignature();
         }
 
-        static OnnxModelSignature ReadGraphSignature(Stream stream, int wireType)
+        static OnnxModelSignature ReadGraphSignature(Stream stream, long end)
         {
-            RequireWireType(wireType, 2, "ModelProto.graph");
-
-            long end = ReadLengthDelimitedEnd(stream);
             var inputs = new List<OnnxModelInputSignature>();
             var initializerNames = new HashSet<string>(StringComparer.Ordinal);
 
-            try
+            while (stream.Position < end)
             {
-                while (stream.Position < end)
+                uint tag = ProtoReader.ReadTag(stream);
+                int field = (int)(tag >> 3);
+                int wireType = (int)(tag & 7);
+                if (field == 5 && wireType == 2)
                 {
-                    uint tag = ProtoReader.ReadVarint32(stream);
-                    int field = (int)(tag >> 3);
-                    int fieldWireType = (int)(tag & 7);
-                    switch (field)
-                    {
-                        case 5:
-                            var initializerName = ReadInitializerName(stream, fieldWireType);
-                            if (!string.IsNullOrEmpty(initializerName))
-                                initializerNames.Add(initializerName);
-                            break;
-                        case 11:
-                            var input = ReadValueInfo(stream, fieldWireType);
-                            if (!string.IsNullOrEmpty(input.Name))
-                                inputs.Add(input);
-                            break;
-                        default:
-                            SkipField(stream, fieldWireType);
-                            break;
-                    }
+                    string initializerName = ReadInitializerName(stream, ProtoReader.ReadLengthDelimitedEnd(stream, end));
+                    if (!string.IsNullOrEmpty(initializerName))
+                        initializerNames.Add(initializerName);
+                }
+                else if (field == 11 && wireType == 2)
+                {
+                    var input = ReadValueInfo(stream, ProtoReader.ReadLengthDelimitedEnd(stream, end));
+                    if (!string.IsNullOrEmpty(input.Name))
+                        inputs.Add(input);
+                }
+                else
+                {
+                    ProtoReader.SkipField(stream, wireType, end);
                 }
             }
-            finally
-            {
-                stream.Position = end;
-            }
 
-            var filteredInputs = new List<OnnxModelInputSignature>();
-            foreach (var input in inputs)
-            {
-                if (!initializerNames.Contains(input.Name))
-                    filteredInputs.Add(input);
-            }
+            ProtoReader.ExpectEnd(stream, end);
 
-            return new OnnxModelSignature { Inputs = filteredInputs.ToArray() };
+            // Before IR version 4, graph inputs also list the initializers.
+            var runtimeInputs = inputs.FindAll(input => !initializerNames.Contains(input.Name));
+            return new OnnxModelSignature { Inputs = runtimeInputs.ToArray() };
         }
 
-        static string ReadInitializerName(Stream stream, int wireType)
+        static string ReadInitializerName(Stream stream, long end)
         {
-            RequireWireType(wireType, 2, "GraphProto.initializer");
-
-            long end = ReadLengthDelimitedEnd(stream);
             string name = null;
-            try
+            while (stream.Position < end)
             {
-                while (stream.Position < end)
-                {
-                    uint tag = ProtoReader.ReadVarint32(stream);
-                    int field = (int)(tag >> 3);
-                    int fieldWireType = (int)(tag & 7);
-                    if (field == 8)
-                        name = ProtoReader.ReadString(stream);
-                    else
-                        SkipField(stream, fieldWireType);
-                }
-            }
-            finally
-            {
-                stream.Position = end;
+                uint tag = ProtoReader.ReadTag(stream);
+                int field = (int)(tag >> 3);
+                int wireType = (int)(tag & 7);
+                if (field == 8 && wireType == 2)
+                    name = ProtoReader.ReadString(stream, end);
+                else
+                    ProtoReader.SkipField(stream, wireType, end);
             }
 
+            ProtoReader.ExpectEnd(stream, end);
             return name;
         }
 
-        static OnnxModelInputSignature ReadValueInfo(Stream stream, int wireType)
+        static OnnxModelInputSignature ReadValueInfo(Stream stream, long end)
         {
-            RequireWireType(wireType, 2, "GraphProto.input");
-
-            long end = ReadLengthDelimitedEnd(stream);
             var input = new OnnxModelInputSignature();
-            try
+            while (stream.Position < end)
             {
-                while (stream.Position < end)
-                {
-                    uint tag = ProtoReader.ReadVarint32(stream);
-                    int field = (int)(tag >> 3);
-                    int fieldWireType = (int)(tag & 7);
-                    switch (field)
-                    {
-                        case 1:
-                            input.Name = ProtoReader.ReadString(stream);
-                            break;
-                        case 2:
-                            ReadTypeProto(stream, fieldWireType, input);
-                            break;
-                        default:
-                            SkipField(stream, fieldWireType);
-                            break;
-                    }
-                }
-            }
-            finally
-            {
-                stream.Position = end;
+                uint tag = ProtoReader.ReadTag(stream);
+                int field = (int)(tag >> 3);
+                int wireType = (int)(tag & 7);
+                if (field == 1 && wireType == 2)
+                    input.Name = ProtoReader.ReadString(stream, end);
+                else if (field == 2 && wireType == 2)
+                    ReadTypeProto(stream, ProtoReader.ReadLengthDelimitedEnd(stream, end), input);
+                else
+                    ProtoReader.SkipField(stream, wireType, end);
             }
 
+            ProtoReader.ExpectEnd(stream, end);
             return input;
         }
 
-        static void ReadTypeProto(Stream stream, int wireType, OnnxModelInputSignature input)
+        static void ReadTypeProto(Stream stream, long end, OnnxModelInputSignature input)
         {
-            RequireWireType(wireType, 2, "ValueInfoProto.type");
+            while (stream.Position < end)
+            {
+                uint tag = ProtoReader.ReadTag(stream);
+                int field = (int)(tag >> 3);
+                int wireType = (int)(tag & 7);
+                if (field == 1 && wireType == 2)
+                    ReadTensorType(stream, ProtoReader.ReadLengthDelimitedEnd(stream, end), input);
+                else
+                    ProtoReader.SkipField(stream, wireType, end);
+            }
 
-            long end = ReadLengthDelimitedEnd(stream);
-            try
-            {
-                while (stream.Position < end)
-                {
-                    uint tag = ProtoReader.ReadVarint32(stream);
-                    int field = (int)(tag >> 3);
-                    int fieldWireType = (int)(tag & 7);
-                    if (field == 1)
-                        ReadTensorType(stream, fieldWireType, input);
-                    else
-                        SkipField(stream, fieldWireType);
-                }
-            }
-            finally
-            {
-                stream.Position = end;
-            }
+            ProtoReader.ExpectEnd(stream, end);
         }
 
-        static void ReadTensorType(Stream stream, int wireType, OnnxModelInputSignature input)
+        static void ReadTensorType(Stream stream, long end, OnnxModelInputSignature input)
         {
-            RequireWireType(wireType, 2, "TypeProto.tensor_type");
+            while (stream.Position < end)
+            {
+                uint tag = ProtoReader.ReadTag(stream);
+                int field = (int)(tag >> 3);
+                int wireType = (int)(tag & 7);
+                if (field == 1 && wireType == 0)
+                    input.ElementType = (TensorProto.Types.DataType)ProtoReader.ReadInt32(stream);
+                else if (field == 2 && wireType == 2)
+                    input.Dimensions = ReadTensorShape(stream, ProtoReader.ReadLengthDelimitedEnd(stream, end));
+                else
+                    ProtoReader.SkipField(stream, wireType, end);
+            }
 
-            long end = ReadLengthDelimitedEnd(stream);
-            try
-            {
-                while (stream.Position < end)
-                {
-                    uint tag = ProtoReader.ReadVarint32(stream);
-                    int field = (int)(tag >> 3);
-                    int fieldWireType = (int)(tag & 7);
-                    switch (field)
-                    {
-                        case 1:
-                            input.ElementType = (int)ProtoReader.ReadVarint32(stream);
-                            break;
-                        case 2:
-                            input.Dimensions = ReadTensorShape(stream, fieldWireType);
-                            break;
-                        default:
-                            SkipField(stream, fieldWireType);
-                            break;
-                    }
-                }
-            }
-            finally
-            {
-                stream.Position = end;
-            }
+            ProtoReader.ExpectEnd(stream, end);
         }
 
-        static OnnxModelDimension[] ReadTensorShape(Stream stream, int wireType)
+        static OnnxModelDimension[] ReadTensorShape(Stream stream, long end)
         {
-            RequireWireType(wireType, 2, "TensorType.shape");
-
-            long end = ReadLengthDelimitedEnd(stream);
             var dimensions = new List<OnnxModelDimension>();
-            try
+            while (stream.Position < end)
             {
-                while (stream.Position < end)
-                {
-                    uint tag = ProtoReader.ReadVarint32(stream);
-                    int field = (int)(tag >> 3);
-                    int fieldWireType = (int)(tag & 7);
-                    if (field == 1)
-                        dimensions.Add(ReadDimension(stream, fieldWireType, dimensions.Count));
-                    else
-                        SkipField(stream, fieldWireType);
-                }
-            }
-            finally
-            {
-                stream.Position = end;
+                uint tag = ProtoReader.ReadTag(stream);
+                int field = (int)(tag >> 3);
+                int wireType = (int)(tag & 7);
+                if (field == 1 && wireType == 2)
+                    dimensions.Add(ReadDimension(stream, ProtoReader.ReadLengthDelimitedEnd(stream, end), dimensions.Count));
+                else
+                    ProtoReader.SkipField(stream, wireType, end);
             }
 
+            ProtoReader.ExpectEnd(stream, end);
             return dimensions.ToArray();
         }
 
-        static OnnxModelDimension ReadDimension(Stream stream, int wireType, int index)
+        static OnnxModelDimension ReadDimension(Stream stream, long end, int index)
         {
-            RequireWireType(wireType, 2, "TensorShapeProto.dim");
-
-            long end = ReadLengthDelimitedEnd(stream);
             var dimension = new OnnxModelDimension { Index = index };
-            try
+            while (stream.Position < end)
             {
-                while (stream.Position < end)
+                uint tag = ProtoReader.ReadTag(stream);
+                int field = (int)(tag >> 3);
+                int wireType = (int)(tag & 7);
+
+                // dim_value and dim_param form a oneof: the last one wins.
+                if (field == 1 && wireType == 0)
                 {
-                    uint tag = ProtoReader.ReadVarint32(stream);
-                    int field = (int)(tag >> 3);
-                    int fieldWireType = (int)(tag & 7);
-                    switch (field)
-                    {
-                        case 1:
-                            dimension.DimValue = (long)ProtoReader.ReadVarint64(stream);
-                            break;
-                        case 2:
-                            dimension.DimParam = ProtoReader.ReadString(stream);
-                            break;
-                        default:
-                            SkipField(stream, fieldWireType);
-                            break;
-                    }
+                    dimension.DimValue = ProtoReader.ReadInt64(stream);
+                    dimension.DimParam = null;
+                }
+                else if (field == 2 && wireType == 2)
+                {
+                    dimension.DimParam = ProtoReader.ReadString(stream, end);
+                    dimension.DimValue = null;
+                }
+                else
+                {
+                    ProtoReader.SkipField(stream, wireType, end);
                 }
             }
-            finally
-            {
-                stream.Position = end;
-            }
 
+            ProtoReader.ExpectEnd(stream, end);
             return dimension;
-        }
-
-        static long ReadLengthDelimitedEnd(Stream stream)
-        {
-            ulong length = ProtoReader.ReadVarint64(stream);
-            if (length > long.MaxValue)
-                throw new InvalidDataException("Length-delimited protobuf field is too large.");
-
-            long end = checked(stream.Position + (long)length);
-            if (end > stream.Length)
-                throw new EndOfStreamException();
-
-            return end;
-        }
-
-        static void SkipField(Stream stream, int wireType)
-        {
-            switch (wireType)
-            {
-                case 0:
-                    ProtoReader.ReadVarint64(stream);
-                    break;
-                case 1:
-                    stream.Seek(8, SeekOrigin.Current);
-                    break;
-                case 2:
-                    stream.Position = ReadLengthDelimitedEnd(stream);
-                    break;
-                case 5:
-                    stream.Seek(4, SeekOrigin.Current);
-                    break;
-                default:
-                    throw new InvalidDataException($"Unknown protobuf wire type: {wireType}.");
-            }
-        }
-
-        static void RequireWireType(int actualWireType, int expectedWireType, string fieldName)
-        {
-            if (actualWireType != expectedWireType)
-                throw new InvalidDataException($"{fieldName} has wire type {actualWireType}; expected {expectedWireType}.");
         }
     }
 
     /// <summary>
     /// The runtime inputs of an ONNX graph, as read by <see cref="OnnxModelSignatureReader"/>.
     /// </summary>
-    [Serializable]
     public sealed class OnnxModelSignature
     {
         /// <summary>Graph inputs, excluding inputs that are backed by an initializer.</summary>
@@ -323,21 +211,22 @@ namespace Doji.ONNX
     }
 
     /// <summary>One tensor input of an ONNX graph.</summary>
-    [Serializable]
     public sealed class OnnxModelInputSignature
     {
         /// <summary>The input name from <c>ValueInfoProto.name</c>.</summary>
         public string Name { get; set; }
 
-        /// <summary>The <c>TensorProto.DataType</c> value of the input element type.</summary>
-        public int ElementType { get; set; }
+        /// <summary>
+        /// The element type. <see cref="TensorProto.Types.DataType.Undefined"/> when the input
+        /// is not a tensor or the model does not declare it.
+        /// </summary>
+        public TensorProto.Types.DataType ElementType { get; set; }
 
-        /// <summary>The input shape, in declaration order.</summary>
+        /// <summary>The input shape, in declaration order. Empty when the model declares no shape.</summary>
         public OnnxModelDimension[] Dimensions { get; set; } = Array.Empty<OnnxModelDimension>();
     }
 
     /// <summary>One dimension of an ONNX input shape.</summary>
-    [Serializable]
     public sealed class OnnxModelDimension
     {
         /// <summary>Zero-based position of the dimension in the shape.</summary>
