@@ -7,5 +7,5 @@ A standalone ONNX parser (no runtime protobuf dependency)
 
 [OpenUPM] · [Documentation (coming soon)]
 
-[OpenUPM]: https://openupm.com/packages/com.doji.formats.onnx
-[Documentation (coming soon)]: https://github.com/julienkay/com.doji.formats.onnx
+[OpenUPM]: https://openupm.com/packages/tools.doji.formats.onnx
+[Documentation (coming soon)]: https://github.com/julienkay/tools.doji.formats.onnx

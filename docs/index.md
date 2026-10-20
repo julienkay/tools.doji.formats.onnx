@@ -18,8 +18,9 @@ This directory documents the build-time protobuf generator, the small generated-
 5. [Nested Messages and Nested Enums](nested-messages.md) - `Types` container generation and nested type-name normalization.
 6. [Oneof Support](oneof-support.md) - Oneof case enums, backing fields, typed properties, clearing, and deserializer wiring.
 7. [ONNX Notes](onnx-notes.md) - ONNX protobuf characteristics, practical loading, maps, groups, large tensors, and versioning.
-8. [Testing Guide](testing.md) - Runtime, schema, comparison, ONNX fixture, oneof, repeated, nested, and unknown-field tests.
-9. [Implementation Checklist](implementation-checklist.md) - Feature checklist for runtime, generator, type mapping, fields, nesting, oneof, and ONNX work.
+8. [Signature Reader](signature-reader.md) - Streaming read of ONNX graph inputs without loading weights.
+9. [Testing Guide](testing.md) - Runtime, schema, comparison, ONNX fixture, oneof, repeated, nested, and unknown-field tests.
+10. [Implementation Checklist](implementation-checklist.md) - Feature checklist for runtime, generator, type mapping, fields, nesting, oneof, and ONNX work.
 
 ## Documents
 
@@ -32,6 +33,7 @@ This directory documents the build-time protobuf generator, the small generated-
 | [nested-messages.md](nested-messages.md) | Descriptor representation, generated nested C# shape, recursive message generation, nested reference normalization, and known caveats. |
 | [oneof-support.md](oneof-support.md) | Generated oneof API shape, helper generation, oneof field lookup, reference-like fields, deserialize assignment behavior, and last-case-wins semantics. |
 | [onnx-notes.md](onnx-notes.md) | ONNX schema traits, example load entry point, large tensor data tradeoffs, unknown fields, schema versioning, maps, and groups. |
+| [signature-reader.md](signature-reader.md) | Streaming graph input reader, skipped fields, initializer filtering, and its tests. |
 | [testing.md](testing.md) | Recommended test layers and focused tests for oneof, packed repeated fields, nested messages, and unknown fields. |
 | [implementation-checklist.md](implementation-checklist.md) | Practical checklist for implementing or reviewing the runtime and generator. |
 

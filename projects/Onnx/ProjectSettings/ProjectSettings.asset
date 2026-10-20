@@ -164,8 +164,8 @@ PlayerSettings:
   androidMaxAspectRatio: 2.1
   androidMinAspectRatio: 1
   applicationIdentifier:
-    Android: com.doji.formats.onnx
-    Standalone: com.doji.formats.onnx
+    Android: tools.doji.formats.onnx
+    Standalone: tools.doji.formats.onnx
   buildNumber:
     Standalone: 0
     VisionOS: 0

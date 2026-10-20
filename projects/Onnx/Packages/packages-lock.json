@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "com.doji.formats.onnx": {
-      "version": "file:../../../com.doji.formats.onnx",
+    "tools.doji.formats.onnx": {
+      "version": "file:../../../tools.doji.formats.onnx",
       "depth": 0,
       "source": "local",
       "dependencies": {}

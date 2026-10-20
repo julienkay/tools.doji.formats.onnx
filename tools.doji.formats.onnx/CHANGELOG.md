@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2025-10-27
+## [1.0.0] - 2026-10-20
 
-- Initial Release
+### Added
+
+- Initial release.
+- Generated, dependency-free deserializers for the ONNX protobuf schema.
+- `OnnxModelSignatureReader`: read graph inputs and shapes from a model stream without loading weights or node payloads.

@@ -41,7 +41,7 @@ namespace Doji.Protobuf {
             }
 
             string sourcePath = Path.Combine(outputDir, "Onnx.cs");
-            string targetPath = Path.Combine("Packages", "com.doji.formats.onnx", "Runtime", "Onnx.cs");
+            string targetPath = Path.Combine("Packages", "tools.doji.formats.onnx", "Runtime", "Onnx.cs");
             if (!File.Exists(sourcePath)) {
                 UnityEngine.Debug.LogError("Source file not found: " + sourcePath);
                 return;

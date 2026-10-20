@@ -1,0 +1,13 @@
+{
+  "name": "tools.doji.formats.onnx",
+  "version": "1.0.0",
+  "displayName": "Onnx",
+  "description": "A standalone ONNX parser (no runtime protobuf dependency)",
+  "unity": "6000.3",
+  "author": {
+    "name": "Doji Technologies",
+    "url": "https://docs.doji-tech.com/tools.doji.formats.onnx",
+    "email": "support@doji-tech.com"
+  },
+  "documentationUrl": "https://docs.doji-tech.com/tools.doji.formats.onnx"
+}
