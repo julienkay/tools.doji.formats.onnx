@@ -1,18 +1,41 @@
 # AGENTS.md
 
-## Repository
+## Project Intent
 
-This repository contains a build-time protobuf code generator that emits dependency-light C# deserializers for complex `.proto` schemas, with ONNX as the primary target. The generated code and runtime helper are intended for Unity projects, including constrained Unity deployment targets where large runtime dependencies, reflection-heavy code, or ONNX Runtime are undesirable.
+This repository contains the Unity package `tools.doji.formats.onnx`, the
+build-time generator `protoc-gen-unity`, and the companion project `Onnx`.
 
-## Agent Instructions
+Dependency-free ONNX parsing for Unity, generated from `onnx.proto3`.
 
-- Read [docs/index.md](docs/index.md) before making project-level changes.
-- Keep AGENTS.md limited to cross-cutting agent instructions; put feature-specific generator, runtime, and testing details in `docs/`.
-- Keep generated runtime/application code dependency-light: no `Google.Protobuf`, `protobuf-net`, or ONNX Runtime dependencies.
-- Build-time tooling may depend on `Google.Protobuf` to read `CodeGeneratorRequest` descriptors from `protoc`.
-- Put complicated protobuf or generator behavior in the build-time generator, not in the generated runtime helper.
-- Preserve explicit generated parsing: prefer `switch(fieldNumber)` deserializers and direct field reads over reflection, dynamic dispatch, or generic runtime metadata.
-- When changing parsing behavior, add focused tests for the affected protobuf feature and unknown-field skipping.
-- For ONNX-facing behavior, prefer correctness and clear wire-format handling before performance optimizations.
-- Keep generated code simple, deterministic, readable, `partial`, and `sealed` by default.
-- Unity project: do not run `dotnet build` or compile checks unless explicitly requested.
+Unity 6000.6 for development; the package supports 6000.3 LTS and later.
+
+## Package Direction
+
+- Follow `VISION.md` for durable product direction, scope and the decision test.
+- No runtime dependency on `Google.Protobuf`, `protobuf-net`, or ONNX Runtime. Only the generator may use `Google.Protobuf`.
+- Change generated code through the generator, never by hand in `Onnx.cs`. Put complex protobuf behavior in the generator, not in `ProtoReader`.
+- Generated parsing stays explicit: `switch (fieldNumber)` and direct field reads; no reflection or runtime schema metadata. Generated types are `partial` and `sealed`.
+- Correct wire-format handling comes before performance. Each parsing change gets a focused test, including unknown-field skipping.
+- The package is in active development. Prefer the current design over backwards compatibility.
+- Keep documentation about the current design and behavior. Update it with the code; remove temporary notes once the work they track is done.
+
+## Source Of Truth
+
+Prefer these locations:
+
+- repository root: orient from the repository root for searches, docs, and cross-package work; from this companion Unity project working directory, the repository root is `../..`
+- `tools.doji.formats.onnx/`: local package under development
+  - `Runtime`: generated `Onnx.cs`, `ProtoReader`, `OnnxModelSignatureReader`
+  - `Tests/Editor`: EditMode tests with synthetic protobuf streams
+- `protoc-gen-unity/`: build-time protoc plugin (.NET)
+- `onnx/onnx.proto3`: source schema
+- `internal-docs/`: design notes for maintainers; `internal-docs/README.md` indexes them. Read the topic doc before a change to generation, wire-format parsing, or streaming readers.
+- `projects/Onnx/Assets`: companion-project assets and the generator Editor utility
+
+Prefer working in the package folder when functionality is package-owned.
+
+## Conventions
+
+When adding code:
+
+- organize scripts by task area; prefer colocated or clearly scoped folders such as docs-, tooling-, or workflow-specific script locations over a shared miscellaneous scripts bucket
