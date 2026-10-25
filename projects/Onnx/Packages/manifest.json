@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "com.unity.pipeline": "0.8.0-exp.1",
     "tools.doji.formats.onnx": "file:../../../tools.doji.formats.onnx",
     "com.unity.ide.rider": "3.0.40",
     "com.unity.ugui": "2.6.0",
