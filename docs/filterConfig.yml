@@ -1,0 +1,6 @@
+apiRules:
+- include: # The namespaces to generate
+    uidRegex: ^Doji\.ONNX
+    type: Namespace
+- exclude:
+    uidRegex: ^Doji\.ONNX\.Editor
