@@ -12,7 +12,7 @@ format.
 ## Users
 
 Developers of Unity packages and tools that read ONNX models: model loaders,
-import UIs, and model managers such as `tools.doji.hf-hub` and
+import UIs, and model managers such as `tools.doji.model-hub` and
 `tools.doji.onnx-model-loader`.
 
 ## Principles
