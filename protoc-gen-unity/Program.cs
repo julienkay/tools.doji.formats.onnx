@@ -20,12 +20,13 @@ namespace Doji.UnityProtoGen {
             var response = new CodeGeneratorResponse();
 
             try {
-                var options = GeneratorOptions.Parse(request.Parameter);
+                if (!string.IsNullOrWhiteSpace(request.Parameter))
+                    throw new NotSupportedException($"protoc-gen-unity takes no options, got '{request.Parameter}'.");
                 var typeNames = new TypeNameMap(request.ProtoFile);
                 foreach (var file in request.ProtoFile.Where(f => request.FileToGenerate.Contains(f.Name))) {
                     response.File.Add(new CodeGeneratorResponse.Types.File {
                         Name = PascalCase(Path.GetFileNameWithoutExtension(file.Name)) + ".cs",
-                        Content = new FileGenerator(file, typeNames, options).Generate()
+                        Content = new FileGenerator(file, typeNames).Generate()
                     });
                 }
             } catch (NotSupportedException e) {
@@ -57,33 +58,6 @@ namespace Doji.UnityProtoGen {
 
         internal static string Identifier(string name) {
             return SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
-        }
-    }
-
-    /// <summary>
-    /// Plugin options, passed as <c>--unity_opt=key=value,...</c>.
-    /// <c>visibility=public|internal</c> sets the access modifier of top-level types
-    /// (default <c>public</c>). Nested types stay <c>public</c> inside their parent.
-    /// </summary>
-    sealed class GeneratorOptions {
-        public string Visibility { get; private set; } = "public";
-
-        public static GeneratorOptions Parse(string parameter) {
-            var options = new GeneratorOptions();
-            foreach (var pair in (parameter ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) {
-                var parts = pair.Split('=', 2, StringSplitOptions.TrimEntries);
-                string value = parts.Length == 2 ? parts[1] : "";
-                switch (parts[0]) {
-                    case "visibility" when value == "public" || value == "internal":
-                        options.Visibility = value;
-                        break;
-                    case "visibility":
-                        throw new NotSupportedException($"Option visibility must be 'public' or 'internal', not '{value}'.");
-                    default:
-                        throw new NotSupportedException($"Unknown option '{parts[0]}'.");
-                }
-            }
-            return options;
         }
     }
 
@@ -130,15 +104,13 @@ namespace Doji.UnityProtoGen {
     sealed class FileGenerator {
         readonly FileDescriptorProto m_File;
         readonly TypeNameMap m_TypeNames;
-        readonly GeneratorOptions m_Options;
         readonly StringBuilder m_Writer = new();
 
-        public FileGenerator(FileDescriptorProto file, TypeNameMap typeNames, GeneratorOptions options) {
+        public FileGenerator(FileDescriptorProto file, TypeNameMap typeNames) {
             if (file.Syntax != "proto3")
                 throw new NotSupportedException($"{file.Name}: only proto3 schemas are supported.");
             m_File = file;
             m_TypeNames = typeNames;
-            m_Options = options;
         }
 
         public string Generate() {
@@ -152,9 +124,9 @@ namespace Doji.UnityProtoGen {
             Line($"namespace {ProtoCompiler.Namespace(m_File)} {{");
 
             foreach (var e in m_File.EnumType)
-                GenerateEnum(e, m_Options.Visibility);
+                GenerateEnum(e);
             foreach (var message in m_File.MessageType)
-                GenerateMessage(message, m_Options.Visibility);
+                GenerateMessage(message);
 
             Line("}");
 
@@ -167,9 +139,9 @@ namespace Doji.UnityProtoGen {
         // Always '\n', so the output does not depend on the OS that runs protoc.
         void Line(string text = "") => m_Writer.Append(text).Append('\n');
 
-        void GenerateEnum(EnumDescriptorProto e, string visibility = "public") {
+        void GenerateEnum(EnumDescriptorProto e) {
             var names = new HashSet<string>();
-            Line($"{visibility} enum {e.Name} {{");
+            Line($"public enum {e.Name} {{");
             foreach (var value in e.Value) {
                 string name = ProtoCompiler.PascalCaseEnumValue(value.Name);
                 if (!names.Add(name))
@@ -179,11 +151,11 @@ namespace Doji.UnityProtoGen {
             Line("}");
         }
 
-        void GenerateMessage(DescriptorProto message, string visibility = "public") {
+        void GenerateMessage(DescriptorProto message) {
             if (message.Options?.MapEntry == true)
                 throw new NotSupportedException($"{message.Name}: map fields are not supported.");
 
-            Line($"{visibility} sealed partial class {message.Name} {{");
+            Line($"public sealed partial class {message.Name} {{");
 
             if (message.NestedType.Count > 0 || message.EnumType.Count > 0) {
                 Line("public static partial class Types {");

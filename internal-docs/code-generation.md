@@ -56,8 +56,7 @@ public sealed partial class GraphProto
 
 - Classes are `sealed partial`: maintainers and consumers in the same assembly
   can add members, nobody inherits.
-- Top-level types are `public`. The plugin option `visibility=internal` makes
-  them `internal`; `tools.doji.onnx-model-loader` uses it for its copy.
+- All generated types are `public`.
 - Singular fields are get/set properties. Unset strings, bytes, and messages
   are `null`; unset numbers and enums are `0`.
 - Repeated fields are get-only lists, created empty.

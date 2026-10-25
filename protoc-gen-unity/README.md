@@ -36,17 +36,7 @@ protoc --plugin=protoc-gen-unity=protoc-gen-unity/bin/Release/net8.0/protoc-gen-
 
 Commit the regenerated file together with the generator change.
 
-## Options
+The plugin takes no options. Generation fails if protoc passes any.
 
-Pass options as `--unity_out=<options>:<dir>`, comma-separated.
-
-| Option | Values | Effect |
-|---|---|---|
-| `visibility` | `public` (default), `internal` | Access modifier of top-level types. Nested types stay `public` inside their parent. |
-
-`tools.doji.onnx-model-loader` compiles an internal copy of `Onnx.cs` and
-`ProtoReader.cs` into a Sentis assembly, made with `visibility=internal`. After
-changing the generator, `onnx.proto3`, or `ProtoReader.cs`, run its
-`tools/sync-onnx-parser/sync.sh`; its `OnnxParserCopyTests` fail until then. See
-[internal-docs/code-generation.md](../internal-docs/code-generation.md) for the
-generated shape.
+See [internal-docs/code-generation.md](../internal-docs/code-generation.md) for
+the generated shape.
