@@ -5,11 +5,13 @@ using System.IO;
 namespace Doji.ONNX
 {
     /// <summary>
-    /// Reads the graph inputs of an ONNX model without loading weights or node payloads.
+    /// Reads the graph inputs, weight sizes, and operator types of an ONNX model without loading
+    /// weights or node payloads.
     /// </summary>
     /// <remarks>
-    /// Streams the protobuf wire format and seeks past every field it does not need,
-    /// so reading a multi-gigabyte model touches only a few kilobytes.
+    /// Streams the protobuf wire format and seeks past every field it does not need, including
+    /// weight data, so the cost grows with the number of tensors and nodes, not with the file size.
+    /// External data files are never opened.
     /// A known field with an unexpected wire type is skipped, like an unknown field.
     /// </remarks>
     public static class OnnxModelSignatureReader
@@ -49,17 +51,28 @@ namespace Doji.ONNX
         {
             var inputs = new List<OnnxModelInputSignature>();
             var initializerNames = new HashSet<string>(StringComparer.Ordinal);
+            var weightBytes = new Dictionary<TensorProto.Types.DataType, long>();
+            var operatorTypes = new SortedSet<string>(StringComparer.Ordinal);
 
             while (stream.Position < end)
             {
                 uint tag = ProtoReader.ReadTag(stream);
                 int field = (int)(tag >> 3);
                 int wireType = (int)(tag & 7);
-                if (field == 5 && wireType == 2)
+                if (field == 1 && wireType == 2)
                 {
-                    string initializerName = ReadInitializerName(stream, ProtoReader.ReadLengthDelimitedEnd(stream, end));
-                    if (!string.IsNullOrEmpty(initializerName))
-                        initializerNames.Add(initializerName);
+                    string opType = ReadNodeOpType(stream, ProtoReader.ReadLengthDelimitedEnd(stream, end));
+                    if (!string.IsNullOrEmpty(opType))
+                        operatorTypes.Add(opType);
+                }
+                else if (field == 5 && wireType == 2)
+                {
+                    var initializer = ReadInitializer(stream, ProtoReader.ReadLengthDelimitedEnd(stream, end));
+                    if (!string.IsNullOrEmpty(initializer.Name))
+                        initializerNames.Add(initializer.Name);
+                    long bytes = GetByteCount(initializer.DataType, initializer.ElementCount);
+                    if (bytes > 0)
+                        weightBytes[initializer.DataType] = (weightBytes.TryGetValue(initializer.DataType, out long total) ? total : 0) + bytes;
                 }
                 else if (field == 11 && wireType == 2)
                 {
@@ -77,25 +90,139 @@ namespace Doji.ONNX
 
             // Before IR version 4, graph inputs also list the initializers.
             var runtimeInputs = inputs.FindAll(input => !initializerNames.Contains(input.Name));
-            return new OnnxModelSignature { Inputs = runtimeInputs.ToArray() };
+            var weights = new List<OnnxWeightBytes>();
+            foreach (var pair in weightBytes)
+                weights.Add(new OnnxWeightBytes { DataType = pair.Key, Bytes = pair.Value });
+            weights.Sort((a, b) => b.Bytes.CompareTo(a.Bytes));
+            var operators = new string[operatorTypes.Count];
+            operatorTypes.CopyTo(operators);
+            return new OnnxModelSignature
+            {
+                Inputs = runtimeInputs.ToArray(),
+                WeightBytes = weights.ToArray(),
+                OperatorTypes = operators
+            };
         }
 
-        static string ReadInitializerName(Stream stream, long end)
+        struct InitializerInfo
         {
-            string name = null;
+            public string Name;
+            public TensorProto.Types.DataType DataType;
+            public long ElementCount;
+        }
+
+        static InitializerInfo ReadInitializer(Stream stream, long end)
+        {
+            var info = new InitializerInfo();
+            long elementCount = 1;
             while (stream.Position < end)
             {
                 uint tag = ProtoReader.ReadTag(stream);
                 int field = (int)(tag >> 3);
                 int wireType = (int)(tag & 7);
-                if (field == 8 && wireType == 2)
-                    name = ProtoReader.ReadString(stream, end);
+                if (field == 1 && wireType == 0)
+                {
+                    elementCount = MultiplyDimension(elementCount, ProtoReader.ReadInt64(stream));
+                }
+                else if (field == 1 && wireType == 2)
+                {
+                    long packedEnd = ProtoReader.ReadLengthDelimitedEnd(stream, end);
+                    while (stream.Position < packedEnd)
+                        elementCount = MultiplyDimension(elementCount, ProtoReader.ReadInt64(stream));
+                    ProtoReader.ExpectEnd(stream, packedEnd);
+                }
+                else if (field == 2 && wireType == 0)
+                {
+                    info.DataType = (TensorProto.Types.DataType)ProtoReader.ReadInt32(stream);
+                }
+                else if (field == 8 && wireType == 2)
+                {
+                    info.Name = ProtoReader.ReadString(stream, end);
+                }
+                else
+                {
+                    ProtoReader.SkipField(stream, wireType, end);
+                }
+            }
+
+            ProtoReader.ExpectEnd(stream, end);
+            info.ElementCount = elementCount;
+            return info;
+        }
+
+        static long MultiplyDimension(long count, long dimension)
+        {
+            if (dimension <= 0 || count <= 0)
+                return 0;
+            return count > long.MaxValue / dimension ? long.MaxValue : count * dimension;
+        }
+
+        static string ReadNodeOpType(Stream stream, long end)
+        {
+            string opType = null;
+            while (stream.Position < end)
+            {
+                uint tag = ProtoReader.ReadTag(stream);
+                int field = (int)(tag >> 3);
+                int wireType = (int)(tag & 7);
+                if (field == 4 && wireType == 2)
+                    opType = ProtoReader.ReadString(stream, end);
                 else
                     ProtoReader.SkipField(stream, wireType, end);
             }
 
             ProtoReader.ExpectEnd(stream, end);
-            return name;
+            return opType;
+        }
+
+        /// <summary>
+        /// Returns the storage size of <paramref name="elementCount"/> elements, rounded up for
+        /// 4-bit types. Zero for types without a fixed size, such as strings.
+        /// </summary>
+        public static long GetByteCount(TensorProto.Types.DataType dataType, long elementCount)
+        {
+            if (elementCount <= 0)
+                return 0;
+
+            switch (dataType)
+            {
+                case TensorProto.Types.DataType.Double:
+                case TensorProto.Types.DataType.Int64:
+                case TensorProto.Types.DataType.Uint64:
+                case TensorProto.Types.DataType.Complex64:
+                    return Multiply(elementCount, 8);
+                case TensorProto.Types.DataType.Complex128:
+                    return Multiply(elementCount, 16);
+                case TensorProto.Types.DataType.Float:
+                case TensorProto.Types.DataType.Int32:
+                case TensorProto.Types.DataType.Uint32:
+                    return Multiply(elementCount, 4);
+                case TensorProto.Types.DataType.Float16:
+                case TensorProto.Types.DataType.Bfloat16:
+                case TensorProto.Types.DataType.Int16:
+                case TensorProto.Types.DataType.Uint16:
+                    return Multiply(elementCount, 2);
+                case TensorProto.Types.DataType.Uint8:
+                case TensorProto.Types.DataType.Int8:
+                case TensorProto.Types.DataType.Bool:
+                case TensorProto.Types.DataType.Float8e4m3fn:
+                case TensorProto.Types.DataType.Float8e4m3fnuz:
+                case TensorProto.Types.DataType.Float8e5m2:
+                case TensorProto.Types.DataType.Float8e5m2fnuz:
+                case TensorProto.Types.DataType.Float8e8m0:
+                    return elementCount;
+                case TensorProto.Types.DataType.Uint4:
+                case TensorProto.Types.DataType.Int4:
+                case TensorProto.Types.DataType.Float4e2m1:
+                    return elementCount / 2 + elementCount % 2;
+                default:
+                    return 0;
+            }
+        }
+
+        static long Multiply(long count, int size)
+        {
+            return count > long.MaxValue / size ? long.MaxValue : count * size;
         }
 
         static OnnxModelInputSignature ReadValueInfo(Stream stream, long end)
@@ -208,6 +335,29 @@ namespace Doji.ONNX
     {
         /// <summary>Graph inputs, excluding inputs that are backed by an initializer.</summary>
         public OnnxModelInputSignature[] Inputs { get; set; } = Array.Empty<OnnxModelInputSignature>();
+
+        /// <summary>
+        /// Initializer bytes per data type, largest first, computed from each initializer's
+        /// <c>data_type</c> and <c>dims</c>. Includes initializers stored in external data files.
+        /// <c>Constant</c> node values and subgraphs are not counted.
+        /// </summary>
+        public OnnxWeightBytes[] WeightBytes { get; set; } = Array.Empty<OnnxWeightBytes>();
+
+        /// <summary>
+        /// The distinct <c>op_type</c> values of the main graph's nodes, sorted. Subgraphs of
+        /// <c>If</c>, <c>Loop</c>, and <c>Scan</c> are not read.
+        /// </summary>
+        public string[] OperatorTypes { get; set; } = Array.Empty<string>();
+    }
+
+    /// <summary>The total initializer size of one data type.</summary>
+    public sealed class OnnxWeightBytes
+    {
+        /// <summary>The element type of the initializers.</summary>
+        public TensorProto.Types.DataType DataType { get; set; }
+
+        /// <summary>The total size in bytes.</summary>
+        public long Bytes { get; set; }
     }
 
     /// <summary>One tensor input of an ONNX graph.</summary>

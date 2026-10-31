@@ -66,11 +66,13 @@ namespace Doji.ONNX.Editor.Tests
         }
 
         [Test]
-        public void ReadSignature_SkipsLargeNodePayload()
+        public void ReadSignature_ReadsNodeOpTypeAndSkipsLargeAttributes()
         {
             var model = BuildModel(graph =>
             {
-                WriteLargeNodePayload(graph, 1024 * 1024);
+                WriteNode(graph, "Constant", attributeBytes: 1024 * 1024);
+                WriteNode(graph, "MatMulNBits");
+                WriteNode(graph, "Constant");
                 WriteGraphInput(graph, "input", 1, DimValue(1));
             });
 
@@ -78,7 +80,33 @@ namespace Doji.ONNX.Editor.Tests
             var signature = OnnxModelSignatureReader.ReadSignature(stream);
 
             Assert.That(signature.Inputs, Has.Length.EqualTo(1));
-            Assert.That(signature.Inputs[0].Name, Is.EqualTo("input"));
+            Assert.That(signature.OperatorTypes, Is.EqualTo(new[] { "Constant", "MatMulNBits" }));
+        }
+
+        [Test]
+        public void ReadSignature_SumsWeightBytesPerDataTypeWithoutReadingData()
+        {
+            var model = BuildModel(graph =>
+            {
+                WriteInitializer(graph, "w_fp32", rawDataBytes: 24, dataType: 1, dims: new long[] { 2, 3 });
+                WriteInitializer(graph, "w_fp16", rawDataBytes: 8, dataType: 10, dims: new long[] { 4 }, packedDims: true);
+                WriteInitializer(graph, "w_fp16_2", dataType: 10, dims: new long[] { 2, 2 });
+                WriteInitializer(graph, "w_int4", dataType: 22, dims: new long[] { 3 });
+                WriteInitializer(graph, "scalar", dataType: 1, dims: new long[0]);
+                WriteInitializer(graph, "empty", dataType: 1, dims: new long[] { 0, 8 });
+                WriteInitializer(graph, "text", dataType: 8, dims: new long[] { 4 });
+            });
+
+            using var stream = new ThrowOnReadRangeStream(model.Bytes, model.ForbiddenReadRanges);
+            var signature = OnnxModelSignatureReader.ReadSignature(stream);
+
+            Assert.That(signature.WeightBytes, Has.Length.EqualTo(3));
+            Assert.That(signature.WeightBytes[0].DataType, Is.EqualTo(TensorProto.Types.DataType.Float));
+            Assert.That(signature.WeightBytes[0].Bytes, Is.EqualTo(28), "24 bytes of [2, 3] and 4 bytes of a scalar.");
+            Assert.That(signature.WeightBytes[1].DataType, Is.EqualTo(TensorProto.Types.DataType.Float16));
+            Assert.That(signature.WeightBytes[1].Bytes, Is.EqualTo(16));
+            Assert.That(signature.WeightBytes[2].DataType, Is.EqualTo(TensorProto.Types.DataType.Int4));
+            Assert.That(signature.WeightBytes[2].Bytes, Is.EqualTo(2), "Three 4-bit values round up to 2 bytes.");
         }
 
         [Test]
@@ -212,10 +240,31 @@ namespace Doji.ONNX.Editor.Tests
             graph.WriteMessageField(11, valueInfo.ToArray());
         }
 
-        static void WriteInitializer(GraphWriter graph, string name, int rawDataBytes = 0)
+        static void WriteInitializer(
+            GraphWriter graph,
+            string name,
+            int rawDataBytes = 0,
+            int dataType = 0,
+            long[] dims = null,
+            bool packedDims = false)
         {
             using var tensor = new MemoryStream();
             var localForbiddenReadRanges = new List<ByteRange>();
+            if (dims != null && packedDims)
+            {
+                using var packed = new MemoryStream();
+                foreach (var dim in dims)
+                    WriteVarint(packed, (ulong)dim);
+                WriteMessageField(tensor, 1, packed.ToArray());
+            }
+            else if (dims != null)
+            {
+                foreach (var dim in dims)
+                    WriteVarintField(tensor, 1, (ulong)dim);
+            }
+
+            if (dataType != 0)
+                WriteVarintField(tensor, 2, (ulong)dataType);
             WriteStringField(tensor, 8, name);
             if (rawDataBytes > 0)
                 WriteForbiddenBytesField(tensor, 9, rawDataBytes, localForbiddenReadRanges);
@@ -223,9 +272,16 @@ namespace Doji.ONNX.Editor.Tests
             graph.WriteMessageField(5, tensor.ToArray(), localForbiddenReadRanges);
         }
 
-        static void WriteLargeNodePayload(GraphWriter graph, int payloadBytes)
+        static void WriteNode(GraphWriter graph, string opType, int attributeBytes = 0)
         {
-            graph.WriteForbiddenBytesField(1, payloadBytes);
+            using var node = new MemoryStream();
+            var localForbiddenReadRanges = new List<ByteRange>();
+            WriteStringField(node, 1, "x");
+            WriteStringField(node, 2, "y");
+            if (attributeBytes > 0)
+                WriteForbiddenBytesField(node, 5, attributeBytes, localForbiddenReadRanges);
+            WriteStringField(node, 4, opType);
+            graph.WriteMessageField(1, node.ToArray(), localForbiddenReadRanges);
         }
 
         static DimensionSpec DimValue(long value) => new DimensionSpec(value, null);
