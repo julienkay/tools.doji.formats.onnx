@@ -1,8 +1,8 @@
-# Onnx
+# ONNX Format
 
 ## Purpose
 
-Onnx reads ONNX files in Unity without a protobuf library or ONNX Runtime.
+ONNX Format reads ONNX files in Unity without a protobuf library or ONNX Runtime.
 It works on every Unity platform, including IL2CPP and Web builds.
 
 A code generator (`protoc-gen-unity`) turns `onnx.proto3` into plain C#

@@ -2,7 +2,7 @@
   <img src="https://www.doji-tech.com/favicon.ico" alt="doji logo" title="Doji" align="right" height="70" />
 </a>
 
-# Onnx
+# ONNX Format
 A standalone ONNX parser (no runtime protobuf dependency)
 
 [OpenUPM] · [Documentation (coming soon)]

@@ -1,7 +1,7 @@
 {
   "name": "tools.doji.formats.onnx",
   "version": "1.0.0",
-  "displayName": "Onnx",
+  "displayName": "ONNX Format",
   "description": "A standalone ONNX parser (no runtime protobuf dependency)",
   "unity": "6000.3",
   "author": {

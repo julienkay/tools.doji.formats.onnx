@@ -1,4 +1,4 @@
-# Onnx
+# ONNX Format
 
 Reads ONNX model files in Unity without a protobuf library or ONNX Runtime.
 Works on every Unity platform, including IL2CPP and Web builds.
