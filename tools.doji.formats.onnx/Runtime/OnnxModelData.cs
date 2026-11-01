@@ -194,7 +194,8 @@ namespace Doji.ONNX
             if (tensorByteOffset < 0) throw new ArgumentOutOfRangeException(nameof(tensorByteOffset));
             var range = GetExternalRange();
             string path = ResolveLocation(modelDirectory, range.Location);
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan);
+            // No FileOptions.SequentialScan: on Windows it made repeat loads of cached files about 3.5x slower.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             long fileLength = stream.Length;
             if (range.Offset > fileLength) throw new InvalidDataException("External tensor starts beyond its file.");
             long available = range.Length ?? (fileLength - range.Offset);
