@@ -27,9 +27,11 @@
     "com.unity.pipeline": "0.8.0-exp.1",
     "com.unity.render-pipelines.universal": "17.6.0",
     "com.unity.ugui": "2.6.0",
-    "tools.doji.formats.onnx": "file:../../../tools.doji.formats.onnx"
+    "tools.doji.formats.onnx": "file:../../../tools.doji.formats.onnx",
+    "tools.doji.formats.onnx.burst": "file:../../../tools.doji.formats.onnx.burst"
   },
   "testables": [
-    "tools.doji.formats.onnx"
+    "tools.doji.formats.onnx",
+    "tools.doji.formats.onnx.burst"
   ]
 }

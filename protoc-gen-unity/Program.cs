@@ -15,6 +15,10 @@ namespace Doji.UnityProtoGen {
     /// </summary>
     public static class ProtoCompiler {
 
+        // Output names are relative to the repository root, so one protoc run writes both packages.
+        const string BasePackage = "tools.doji.formats.onnx/Runtime/";
+        const string BurstPackage = "tools.doji.formats.onnx.burst/Runtime/";
+
         static int Main() {
             var request = CodeGeneratorRequest.Parser.ParseFrom(Console.OpenStandardInput());
             var response = new CodeGeneratorResponse();
@@ -25,15 +29,15 @@ namespace Doji.UnityProtoGen {
                 var typeNames = new TypeNameMap(request.ProtoFile);
                 foreach (var file in request.ProtoFile.Where(f => request.FileToGenerate.Contains(f.Name))) {
                     response.File.Add(new CodeGeneratorResponse.Types.File {
-                        Name = PascalCase(Path.GetFileNameWithoutExtension(file.Name)) + ".cs",
+                        Name = BasePackage + PascalCase(Path.GetFileNameWithoutExtension(file.Name)) + ".cs",
                         Content = new FileGenerator(file, typeNames).Generate()
                     });
                     response.File.Add(new CodeGeneratorResponse.Types.File {
-                        Name = "Burst/" + PascalCase(Path.GetFileNameWithoutExtension(file.Name)) + "Native.cs",
+                        Name = BurstPackage + PascalCase(Path.GetFileNameWithoutExtension(file.Name)) + "Native.cs",
                         Content = new NativeFileGenerator(file, typeNames).Generate()
                     });
                     response.File.Add(new CodeGeneratorResponse.Types.File {
-                        Name = PascalCase(Path.GetFileNameWithoutExtension(file.Name)) + "Span.cs",
+                        Name = BasePackage + PascalCase(Path.GetFileNameWithoutExtension(file.Name)) + "Span.cs",
                         Content = new SpanFileGenerator(file, typeNames).Generate()
                     });
                 }

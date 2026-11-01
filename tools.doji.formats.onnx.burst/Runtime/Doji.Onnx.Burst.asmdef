@@ -1,0 +1,7 @@
+{
+    "name": "Doji.Onnx.Burst",
+    "rootNamespace": "Doji.ONNX.Burst",
+    "references": ["Doji.Onnx", "Unity.Burst", "Unity.Collections"],
+    "allowUnsafeCode": true,
+    "autoReferenced": true
+}

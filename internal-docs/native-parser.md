@@ -7,15 +7,15 @@ in [buffer-parsing.md](buffer-parsing.md). Burst is not the default recommendati
 for complete managed output; choose using measurements of the actual workload.
 
 The original `ModelProto.Deserialize(Stream)` and `ProtoReader` remain the
-managed reference implementation. `Doji.Onnx.Burst` is an internal,
-experimental assembly compiled when Burst >= 1.8 and Collections >= 2.4 are
-available. All its types are internal; `InternalsVisibleTo` exposes them only to
+managed reference implementation. `Doji.Onnx.Burst` is an experimental
+assembly in the separate package `tools.doji.formats.onnx.burst`, which depends
+on Burst and Collections and is not released. All its types are internal; `InternalsVisibleTo` exposes them only to
 `Doji.Onnx.Burst.Editor.Tests` and the player benchmark assembly
 `Doji.Onnx.Burst.Benchmarks`. It is kept because it measures what a native
 scanner gains: in an IL2CPP player, only packed-varint decoding is faster than
 the span parser. It introduces
-no protobuf library or ONNX Runtime dependency and leaves the base package's
-assembly references unchanged.
+no protobuf library or ONNX Runtime dependency, and the shipped package contains
+no Burst code.
 
 The native path has two stages:
 
@@ -35,7 +35,7 @@ remain separate and are represented by normal ONNX metadata.
 
 ## Generated schema and wire reader
 
-`protoc-gen-unity/NativeFileGenerator.cs` emits `Runtime/Burst/OnnxNative.cs`.
+`protoc-gen-unity/NativeFileGenerator.cs` emits `tools.doji.formats.onnx.burst/Runtime/OnnxNative.cs`.
 The generated schema dispatches explicitly on message type and field number,
 with expected wire types in each case. It calls only bounded wire primitives.
 No descriptors, reflection or per-field function pointers exist at runtime.
@@ -227,7 +227,7 @@ fixture comparisons, a successful IL2CPP release build and a sparse-file native
 read from a 3 GiB offset. Generator output is compared byte-for-byte after
 regeneration. CPU parsing results do not establish GPU-ready loading performance.
 
-The current source passes 123 EditMode tests on Unity 6000.6.4f1 and 6000.3.10f1
-(Burst 1.8.26 / Collections 2.6.3 on 6000.3), and all 96 base tests in a separate
-6000.3 project without Burst or Collections. The build-time oracle also compares
+The current source passes 130 EditMode tests on Unity 6000.6.4f1 and 6000.3.10f1,
+25 of them in the Burst package (Burst 1.8.26 / Collections 2.6.3 on 6000.3), and
+all 105 base tests in a separate 6000.3 project without the Burst package. The build-time oracle also compares
 the stream and span parsers independently against Google.Protobuf for 128 models.

@@ -19,7 +19,7 @@ $active = Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" | Where-Objec
 }
 if ($active) { throw 'Player benchmark project is already running.' }
 New-Item -ItemType Directory -Force "$project/Assets/Editor","$project/Packages","$project/ProjectSettings","$project/Logs","$project/Build" | Out-Null
-@{dependencies=@{'com.unity.burst'='2.0.0';'com.unity.collections'='6.6.0';'com.unity.modules.jsonserialize'='1.0.0';'tools.doji.formats.onnx'="file:$repository/tools.doji.formats.onnx"}} | ConvertTo-Json -Depth 5 | Set-Content "$project/Packages/manifest.json"
+@{dependencies=@{'com.unity.burst'='2.0.0';'com.unity.collections'='6.6.0';'com.unity.modules.jsonserialize'='1.0.0';'tools.doji.formats.onnx'="file:$repository/tools.doji.formats.onnx";'tools.doji.formats.onnx.burst'="file:$repository/tools.doji.formats.onnx.burst"}} | ConvertTo-Json -Depth 5 | Set-Content "$project/Packages/manifest.json"
 Copy-Item "$repository/projects/Onnx/ProjectSettings/ProjectVersion.txt" "$project/ProjectSettings/ProjectVersion.txt"
 # The native parser is internal. Its InternalsVisibleTo names this benchmark assembly.
 New-Item -ItemType Directory -Force "$project/Assets/Benchmarks" | Out-Null
@@ -27,7 +27,7 @@ New-Item -ItemType Directory -Force "$project/Assets/Benchmarks" | Out-Null
 foreach ($name in @('NativeParserBenchmarks.cs','BenchmarkDigest.cs','Wire.cs')) {
     # Remove copies from older script versions, which compiled into Assembly-CSharp.
     Remove-Item "$project/Assets/$name","$project/Assets/$name.meta" -Force -ErrorAction SilentlyContinue
-    Copy-Item "$repository/tools.doji.formats.onnx/Tests/Burst/$name" "$project/Assets/Benchmarks/$name" -Force
+    Copy-Item "$repository/tools.doji.formats.onnx.burst/Tests/Editor/$name" "$project/Assets/Benchmarks/$name" -Force
 }
 Copy-Item "$PSScriptRoot/player/PlayerBuild.cs" "$project/Assets/Editor/PlayerBuild.cs" -Force
 Copy-Item "$PSScriptRoot/player/PlayerBootstrap.cs" "$project/Assets/PlayerBootstrap.cs" -Force

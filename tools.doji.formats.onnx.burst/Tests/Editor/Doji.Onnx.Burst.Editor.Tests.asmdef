@@ -6,9 +6,5 @@
     "overrideReferences": true,
     "precompiledReferences": ["nunit.framework.dll"],
     "autoReferenced": false,
-    "defineConstraints": ["UNITY_INCLUDE_TESTS", "DOJI_ONNX_BURST", "DOJI_ONNX_COLLECTIONS"],
-    "versionDefines": [
-        {"name": "com.unity.burst", "expression": "1.8.0", "define": "DOJI_ONNX_BURST"},
-        {"name": "com.unity.collections", "expression": "2.4.0", "define": "DOJI_ONNX_COLLECTIONS"}
-    ]
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
 }

@@ -23,7 +23,7 @@ CodeGeneratorRequest  ->  protoc-gen-unity  ->  Onnx.cs
 | Generated `Onnx.cs` | No | Ships in the package. |
 | `OnnxSpan.cs`, `ProtoSpanReader`, `OnnxModelData` | No | Direct-buffer parsing and tensor ranges in the base assembly. |
 | `ProtoReader`, `OnnxModelSignatureReader` | No | Ship in the package. |
-| `Doji.Onnx.Burst` | No | Internal, experimental assembly; uses only Unity Burst and Collections. No public API. |
+| `Doji.Onnx.Burst` | No | Separate experimental package `tools.doji.formats.onnx.burst`; uses only Unity Burst and Collections. Not released. |
 | Comparison checks against official C# output | Yes | Never shipped. |
 
 ## Components
@@ -57,7 +57,7 @@ that data into caller storage. See [buffer-parsing.md](buffer-parsing.md).
 
 ### Experimental native parser
 
-`NativeFileGenerator.cs` emits `Runtime/Burst/OnnxNative.cs`: explicit ONNX
+`NativeFileGenerator.cs` emits `tools.doji.formats.onnx.burst/Runtime/OnnxNative.cs`: explicit ONNX
 schema switches for the native scanner and conversion to the existing managed
 types. `NativeProtoReader` reads bounded wire values through pointers, and
 `NativeOnnxModel` owns a flat native index over borrowed input. Parsing and
@@ -65,9 +65,9 @@ packed-varint conversion run synchronous Burst jobs.
 
 All its types are internal. `InternalsVisibleTo` exposes them to the Burst
 tests and the player benchmark assembly only. It is kept for comparison: in an
-IL2CPP player it is faster than the span parser only for packed varints. The
-assembly is excluded when Burst or Collections is absent; the base assembly
-retains zero dependencies. See [native-parser.md](native-parser.md).
+IL2CPP player it is faster than the span parser only for packed varints. It
+lives in the separate package `tools.doji.formats.onnx.burst`, which is not
+released, so the shipped package has no Burst code. See [native-parser.md](native-parser.md).
 
 ### `OnnxModelSignatureReader`
 

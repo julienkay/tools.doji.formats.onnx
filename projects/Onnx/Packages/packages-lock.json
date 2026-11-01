@@ -2,13 +2,13 @@
   "dependencies": {
     "com.unity.burst": {
       "version": "2.0.0",
-      "depth": 2,
+      "depth": 1,
       "source": "builtin",
       "dependencies": {}
     },
     "com.unity.collections": {
       "version": "6.6.0",
-      "depth": 2,
+      "depth": 1,
       "source": "builtin",
       "dependencies": {
         "com.unity.burst": "1.8.25",
@@ -131,7 +131,7 @@
     },
     "com.unity.test-framework.performance": {
       "version": "6.6.0",
-      "depth": 3,
+      "depth": 2,
       "source": "builtin",
       "dependencies": {
         "com.unity.test-framework": "1.1.33",
@@ -155,6 +155,16 @@
       "depth": 0,
       "source": "local",
       "dependencies": {}
+    },
+    "tools.doji.formats.onnx.burst": {
+      "version": "file:../../../tools.doji.formats.onnx.burst",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "tools.doji.formats.onnx": "1.0.0",
+        "com.unity.burst": "1.8.26",
+        "com.unity.collections": "2.6.3"
+      }
     },
     "com.unity.modules.adaptiveperformance": {
       "version": "1.0.0",

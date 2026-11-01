@@ -22,8 +22,8 @@ unity test projects/Onnx --mode EditMode
 | `GeneratedParserTests.cs` | Generated `Onnx.cs`: enum values, negative int32, packed and unpacked repeated scalars, unknown fields, wire-type mismatches, nested and merged messages, bounds errors, oneofs, non-seekable and short-read streams, sealed types |
 | `OnnxModelSignatureReaderTests.cs` | Streaming signature reads, payload skipping, bounds errors |
 | `ProtoTestStreams.cs` | Helpers: `ProtoWriter` builds wire bytes; `TrickleStream` returns one byte per read and can refuse seeking |
-| `Tests/Burst/NativeParserTests.cs` | Actual Burst execution, managed parity, zero-copy payloads, packed block boundaries, unknown fields, oneofs, merges, malformed lengths/varints and nesting bounds |
-| `Tests/Burst/NativeParserBenchmarks.cs` | Synthetic files and separate native indexing, full materialization and managed-reference measurements |
+| `tools.doji.formats.onnx.burst/Tests/Editor/NativeParserTests.cs` | Actual Burst execution, managed parity, zero-copy payloads, packed block boundaries, unknown fields, oneofs, merges, malformed lengths/varints and nesting bounds |
+| `tools.doji.formats.onnx.burst/Tests/Editor/NativeParserBenchmarks.cs` | Synthetic files and separate native indexing, full materialization and managed-reference measurements |
 | `SpanParserTests.cs` | Direct buffer parsing, packed/unpacked fields, bit preservation, strings, slices, unknown fields, oneofs, merges, malformed input, depth and official corpus |
 | `TensorRangeTests.cs` | `OnnxModelData`: tensor lookup, borrowed raw bytes, decoding of every inline field into the raw_data layout, range order, raw last-value semantics, encoded validation, 64-bit external descriptors, external reads with bounds, chunks and a sparse file with a 3 GiB offset, and `OnnxExternalDataReader` file reuse across tensors and files, both destination kinds and disposal |
 
@@ -51,7 +51,7 @@ and saves 128 deterministic models to `projects/Onnx/Logs/Conformance`:
 dotnet run --project tooling/conformance -c Release
 ```
 
-`OfficialParserCorpus_MatchesManagedReference` then parses every corpus file
+`OfficialParserCorpus_MatchesManagedReference` in the Burst package parses every corpus file
 through the Burst scanner and generated materializer and compares every
 property with the verified reference. Without the optional corpus, this test
 is skipped. Neither the tool nor its dependencies ship with the package.

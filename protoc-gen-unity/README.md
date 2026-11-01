@@ -1,8 +1,9 @@
 # protoc-gen-unity
 
 A `protoc` plugin that generates the dependency-free C# deserializers in
-`tools.doji.formats.onnx/Runtime/Onnx.cs` and the optional native parser
-`Runtime/Burst/OnnxNative.cs` and `Runtime/OnnxSpan.cs` from `onnx/onnx.proto3`.
+`tools.doji.formats.onnx/Runtime/Onnx.cs` and `Runtime/OnnxSpan.cs`, and the
+experimental native parser `tools.doji.formats.onnx.burst/Runtime/OnnxNative.cs`,
+from `onnx/onnx.proto3`. Output names are relative to the repository root.
 
 ## Goals
 
@@ -31,12 +32,12 @@ Then either use **Tools > Compile onnx.proto3** in the `projects/Onnx` companion
 project, or run protoc from the repository root:
 
 ```bash
-protoc --plugin=protoc-gen-unity=protoc-gen-unity/bin/Release/net8.0/protoc-gen-unity.exe --unity_out=tools.doji.formats.onnx/Runtime -I onnx onnx/onnx.proto3
+protoc --plugin=protoc-gen-unity=protoc-gen-unity/bin/Release/net8.0/protoc-gen-unity.exe --unity_out=. -I onnx onnx/onnx.proto3
 ```
 
 Commit all three regenerated files together with the generator change. The stream
-parser remains the reference implementation; the internal, experimental Burst
-assembly is compiled only when Burst and Collections are installed.
+parser remains the reference implementation; the experimental Burst parser
+lives in the separate, unreleased `tools.doji.formats.onnx.burst` package.
 
 The plugin takes no options. Generation fails if protoc passes any.
 

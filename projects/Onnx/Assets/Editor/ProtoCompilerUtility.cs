@@ -6,12 +6,20 @@ using Debug = UnityEngine.Debug;
 namespace Doji.Protobuf
 {
     /// <summary>
-    /// Regenerates the package's <c>Onnx.cs</c> from <c>onnx/onnx.proto3</c>.
+    /// Regenerates <c>Onnx.cs</c>, <c>OnnxSpan.cs</c> and the Burst package's <c>OnnxNative.cs</c> from <c>onnx/onnx.proto3</c>.
     /// Needs <c>protoc</c> on the PATH and a Release build of <c>protoc-gen-unity</c>.
     /// </summary>
     public static class ProtoCompilerUtility
     {
         const string Protoc = "protoc";
+
+        // Paths relative to the repository root; the generator emits these names.
+        static readonly string[] GeneratedFiles =
+        {
+            "tools.doji.formats.onnx/Runtime/Onnx.cs",
+            "tools.doji.formats.onnx/Runtime/OnnxSpan.cs",
+            "tools.doji.formats.onnx.burst/Runtime/OnnxNative.cs",
+        };
 
         [MenuItem("Tools/Compile onnx.proto3")]
         public static void RunPlugin()
@@ -20,7 +28,6 @@ namespace Doji.Protobuf
             string plugin = Path.Combine(repositoryRoot, "protoc-gen-unity", "bin", "Release", "net8.0", "protoc-gen-unity.exe");
             string protoFile = Path.Combine(repositoryRoot, "onnx", "onnx.proto3");
             string outputDir = Path.GetFullPath(Path.Combine("Temp", "protoc-gen-unity"));
-            string targetPath = Path.Combine(repositoryRoot, "tools.doji.formats.onnx", "Runtime", "Onnx.cs");
 
             if (!File.Exists(plugin))
             {
@@ -75,23 +82,20 @@ namespace Doji.Protobuf
             if (!string.IsNullOrEmpty(stdErr))
                 Debug.LogWarning(stdErr);
 
-            string sourcePath = Path.Combine(outputDir, "Onnx.cs");
-            if (!File.Exists(sourcePath))
+            foreach (string file in GeneratedFiles)
             {
-                Debug.LogError("protoc did not write " + sourcePath);
-                return;
+                string source = Path.Combine(outputDir, file);
+                if (!File.Exists(source))
+                {
+                    Debug.LogError("protoc did not write " + source);
+                    return;
+                }
             }
 
-            File.Copy(sourcePath, targetPath, true);
-            string nativeSource = Path.Combine(outputDir, "Burst", "OnnxNative.cs");
-            string nativeTarget = Path.Combine(Path.GetDirectoryName(targetPath), "Burst", "OnnxNative.cs");
-            if (!File.Exists(nativeSource))
-                throw new FileNotFoundException("Generator did not write the native parser.", nativeSource);
-            Directory.CreateDirectory(Path.GetDirectoryName(nativeTarget));
-            File.Copy(nativeSource, nativeTarget, true);
-            File.Copy(Path.Combine(outputDir, "OnnxSpan.cs"), Path.Combine(Path.GetDirectoryName(targetPath), "OnnxSpan.cs"), true);
+            foreach (string file in GeneratedFiles)
+                File.Copy(Path.Combine(outputDir, file), Path.Combine(repositoryRoot, file), true);
             AssetDatabase.Refresh();
-            Debug.Log("Regenerated " + targetPath);
+            Debug.Log("Regenerated " + string.Join(", ", GeneratedFiles));
         }
     }
 }

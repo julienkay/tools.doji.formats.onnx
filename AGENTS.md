@@ -3,6 +3,7 @@
 ## Project Intent
 
 This repository contains the Unity package `tools.doji.formats.onnx`, the
+experimental package `tools.doji.formats.onnx.burst`, the
 build-time generator `protoc-gen-unity`, and the companion project `Onnx`.
 
 Dependency-free ONNX parsing for Unity, generated from `onnx.proto3`.
@@ -27,6 +28,7 @@ Prefer these locations:
 - `tools.doji.formats.onnx/`: local package under development
   - `Runtime`: generated `Onnx.cs`, `ProtoReader`, `OnnxModelSignatureReader`
   - `Tests/Editor`: EditMode tests with synthetic protobuf streams
+- `tools.doji.formats.onnx.burst/`: experimental Burst parser, kept for reference and benchmarks; not released
 - `protoc-gen-unity/`: build-time protoc plugin (.NET)
 - `onnx/onnx.proto3`: source schema
 - `internal-docs/`: design notes for maintainers; `internal-docs/README.md` indexes them. Read the topic doc before a change to generation, wire-format parsing, or streaming readers.

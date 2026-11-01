@@ -4,7 +4,7 @@
 generated behavior here, then regenerate `Onnx.cs` (see
 [protoc-gen-unity/README.md](../protoc-gen-unity/README.md)).
 
-The same invocation emits `Runtime/Burst/OnnxNative.cs` through
+The same invocation emits `tools.doji.formats.onnx.burst/Runtime/OnnxNative.cs` through
 `NativeFileGenerator.cs`. It generates one explicit `switch (fieldNumber)` per
 message, dispatches known fields to native wire primitives, and emits managed
 materializers using the original property setters (including oneof setters).
