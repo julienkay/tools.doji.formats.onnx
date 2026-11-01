@@ -7,19 +7,19 @@ The package contains C# deserializers generated from `onnx.proto3` and a small
 wire-format helper, `ProtoReader`. It only reads; it does not write or edit
 ONNX files, and it does not run models.
 
+## Choose a reader
+
+| You need | Use | Memory |
+|---|---|---|
+| Tensor data in your own storage, for example an inference engine's weights | `OnnxModelData` | The file buffer. Raw tensor data is borrowed, not copied. |
+| A complete `ModelProto` from a file | `ModelProto.Deserialize(Stream)` | About the file size |
+| A complete `ModelProto` from bytes in memory | `ModelProto.Deserialize(ReadOnlySpan<byte>)` | The input plus a copy of the tensor data |
+| Only the graph inputs | `OnnxModelSignatureReader` | A few kilobytes |
+
 ## Read a whole model
 
-Use the span parser. It reads a managed buffer, decodes strings without a
-temporary byte array, and copies packed fixed-width values in bulk:
-
-```csharp
-ModelProto model = ModelProto.Deserialize(bytes.AsSpan());
-// Includes reading the file into managed memory:
-ModelProto loaded = ModelProto.Load("model.onnx");
-```
-
-`Deserialize(Stream)` is the original parser. It reads from any stream and is
-kept as the reference implementation:
+From a file, use the stream parser. It reads `raw_data` directly into each
+tensor's `RawData` array, so it needs about as much memory as the file:
 
 ```csharp
 using Doji.ONNX;
@@ -32,9 +32,22 @@ foreach (NodeProto node in model.Graph.Node)
     Debug.Log($"{node.OpType}: {string.Join(", ", node.Input)} -> {string.Join(", ", node.Output)}");
 ```
 
-`Deserialize` loads every field into memory, including tensor `RawData`, so it
-needs about as much memory as the file size. A non-seekable stream is copied into
-memory first.
+A non-seekable stream is copied into memory first.
+
+When the bytes are already in memory, for example after a download, use the
+span parser. It decodes strings without a temporary array and copies packed
+values in bulk, so it is faster for graphs with many nodes and for tensors in
+typed fields such as `float_data`:
+
+```csharp
+ModelProto model = ModelProto.Deserialize(bytes.AsSpan());
+```
+
+The span parser copies each tensor's `RawData` out of the input, so the input
+and the copies are in memory at the same time. `ModelProto.Load(path)` reads
+the whole file and then calls the span parser. For a file where most bytes are
+`raw_data`, which is typical of exported models, it is slower than the stream
+parser and needs about twice the file size in memory.
 
 ## Load tensor data into your own storage
 
