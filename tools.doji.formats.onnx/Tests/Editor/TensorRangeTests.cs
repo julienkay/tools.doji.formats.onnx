@@ -103,6 +103,26 @@ namespace Doji.ONNX.Editor.Tests
         }
 
         [Test]
+        public void EmptyPackedRuns_HoldNoValues()
+        {
+            byte[] raw = Floats(1.5f, -2);
+            var rawWithEmptyPacked = Single(new ProtoWriter().Int32(2, 1).Bytes(9, raw)
+                .Bytes(4, Array.Empty<byte>()).Bytes(7, Array.Empty<byte>()));
+            Assert.That(rawWithEmptyPacked.TryGetRawBytes(out var segment), Is.True);
+            Assert.That(segment.ToArray(), Is.EqualTo(raw));
+            Assert.That(Decode(rawWithEmptyPacked), Is.EqualTo(raw));
+
+            // Empty raw_data equals an unset field, so float_data stays the only storage.
+            var floatsWithEmptyRaw = Single(new ProtoWriter().Int32(2, 1).Float(4, 3)
+                .Bytes(9, raw).Bytes(9, Array.Empty<byte>()));
+            Assert.That(Decode(floatsWithEmptyRaw), Is.EqualTo(Floats(3)));
+
+            // An empty string is still one string_data element.
+            var strings = Single(new ProtoWriter().Int32(2, 8).Bytes(6, Array.Empty<byte>()).Bytes(6, new byte[] { 65 }));
+            Assert.That(Reencode(strings).StringData.Count, Is.EqualTo(2));
+        }
+
+        [Test]
         public void DecodeTo_NarrowsInt32DataToTheElementSize()
         {
             var int8 = Single(new ProtoWriter().Int32(2, 3).Message(5, new ProtoWriter().RawInt32(-1).RawInt32(5)).Int32(5, -128));

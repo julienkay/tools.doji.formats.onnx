@@ -307,6 +307,9 @@ namespace Doji.ONNX
             var data = GetOrAdd(tensor);
             // raw_data is singular; other payload fields append packed/unpacked occurrences.
             if (range.FieldNumber == 9) data.Ranges.RemoveAll(item => item.FieldNumber == 9);
+            // An empty packed run holds no values, and empty raw_data equals an unset field.
+            // An empty string_data entry is still one element.
+            if (range.Length == 0 && range.FieldNumber != 6) return;
             data.Ranges.Add(range);
         }
     }

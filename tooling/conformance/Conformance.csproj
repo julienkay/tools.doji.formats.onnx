@@ -16,6 +16,7 @@
     <Compile Include="../../tools.doji.formats.onnx/Runtime/OnnxSpan.cs" Link="OnnxSpan.cs" />
     <Compile Include="../../tools.doji.formats.onnx/Runtime/ProtoSpanReader.cs" Link="ProtoSpanReader.cs" />
     <Compile Include="../../tools.doji.formats.onnx/Runtime/OnnxModelData.cs" Link="OnnxModelData.cs" />
+    <Compile Include="../../tools.doji.formats.onnx/Runtime/OnnxExternalDataReader.cs" Link="OnnxExternalDataReader.cs" />
     <Compile Include="$(IntermediateOutputPath)Onnx.cs" />
   </ItemGroup>
   <Target Name="GenerateOfficialOnnx" BeforeTargets="CoreCompile">
