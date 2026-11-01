@@ -104,7 +104,10 @@ namespace Doji.ONNX
             return MemoryMarshal.TryGetArray(GetEncodedPayload(0), out bytes);
         }
 
-        /// <summary>The number of bytes <see cref="DecodeTo"/> writes. Zero when the tensor has no inline data.</summary>
+        /// <summary>
+        /// The number of bytes <see cref="DecodeTo"/> writes, counted from the stored payload. Zero when
+        /// the tensor has no inline data. It does not check the payload against dims; callers validate the shape.
+        /// </summary>
         public long DecodedByteLength
         {
             get
