@@ -257,6 +257,50 @@ namespace Doji.ONNX.Editor.Tests
             finally { File.Delete(path); Directory.Delete(directory); }
         }
 
+        [Test]
+        public void ExternalDataReader_ReadsManyTensorsAndFiles_WithBothDestinationKinds()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "onnx-external-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(directory, "sub"));
+            string first = Path.Combine(directory, "weights.bin"), second = Path.Combine(directory, "sub", "other.bin");
+            try
+            {
+                File.WriteAllBytes(first, new byte[] { 10, 11, 12, 13, 14, 15 });
+                File.WriteAllBytes(second, new byte[] { 20, 21, 22 });
+                var a = Single(External("weights.bin", "0", "2"));
+                var b = Single(External("weights.bin", "2", "4"));
+                var c = Single(External("sub/other.bin", "1"));
+                using (var reader = new OnnxExternalDataReader(directory))
+                {
+                    var bytes = new byte[2];
+                    reader.Read(a, bytes);
+                    Assert.That(bytes, Is.EqualTo(new byte[] { 10, 11 }));
+                    var padded = new byte[5];
+                    reader.Read(b, padded, 1, 3, 1);
+                    Assert.That(padded, Is.EqualTo(new byte[] { 0, 13, 14, 15, 0 }));
+                    Span<byte> span = stackalloc byte[2];
+                    reader.Read(c, span);
+                    Assert.That(span.ToArray(), Is.EqualTo(new byte[] { 21, 22 }));
+                    // Reading again after another tensor moved the shared stream.
+                    reader.Read(a, bytes);
+                    Assert.That(bytes, Is.EqualTo(new byte[] { 10, 11 }));
+                    Assert.Throws<InvalidDataException>(() => reader.Read(b, new byte[5]));
+                    Assert.Throws<ArgumentOutOfRangeException>(() => reader.Read(b, new byte[2], 1, 2));
+                    Assert.Throws<InvalidOperationException>(() => reader.Read(Single(new ProtoWriter().Float(4, 1)), new byte[4]));
+                    reader.Dispose();
+                    Assert.Throws<ObjectDisposedException>(() => reader.Read(a, bytes));
+                }
+                // Dispose closed the files.
+                File.Delete(first);
+            }
+            finally
+            {
+                if (File.Exists(first)) File.Delete(first);
+                File.Delete(second);
+                Directory.Delete(directory, true);
+            }
+        }
+
 #if UNITY_EDITOR_WIN
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file, uint code,

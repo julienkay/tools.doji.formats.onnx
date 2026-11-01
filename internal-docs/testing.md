@@ -25,7 +25,7 @@ unity test projects/Onnx --mode EditMode
 | `Tests/Burst/NativeParserTests.cs` | Actual Burst execution, managed parity, zero-copy payloads, packed block boundaries, unknown fields, oneofs, merges, malformed lengths/varints and nesting bounds |
 | `Tests/Burst/NativeParserBenchmarks.cs` | Synthetic files and separate native indexing, full materialization and managed-reference measurements |
 | `SpanParserTests.cs` | Direct buffer parsing, packed/unpacked fields, bit preservation, strings, slices, unknown fields, oneofs, merges, malformed input, depth and official corpus |
-| `TensorRangeTests.cs` | `OnnxModelData`: tensor lookup, borrowed raw bytes, decoding of every inline field into the raw_data layout, range order, raw last-value semantics, encoded validation, 64-bit external descriptors, external reads with bounds, chunks and a sparse file with a 3 GiB offset |
+| `TensorRangeTests.cs` | `OnnxModelData`: tensor lookup, borrowed raw bytes, decoding of every inline field into the raw_data layout, range order, raw last-value semantics, encoded validation, 64-bit external descriptors, external reads with bounds, chunks and a sparse file with a 3 GiB offset, and `OnnxExternalDataReader` file reuse across tensors and files, both destination kinds and disposal |
 
 ## Rules
 

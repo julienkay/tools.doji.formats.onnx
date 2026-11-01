@@ -76,7 +76,6 @@ namespace Doji.ONNX
     /// </summary>
     public sealed class OnnxTensorData
     {
-        const int ReadChunkBytes = 1024 * 1024;
         readonly ReadOnlyMemory<byte> m_Source;
         internal readonly List<TensorPayloadRange> Ranges = new List<TensorPayloadRange>();
         public TensorProto Metadata { get; }
@@ -184,32 +183,13 @@ namespace Doji.ONNX
 
         /// <summary>
         /// Reads external raw bytes into <paramref name="destination"/>, starting
-        /// <paramref name="tensorByteOffset"/> bytes into the tensor. Read in chunks for
-        /// tensors larger than one destination. Bytes are copied as stored, without conversion.
-        /// The location must be relative and stay inside <paramref name="modelDirectory"/>.
+        /// <paramref name="tensorByteOffset"/> bytes into the tensor. Opens the file for this
+        /// call only; use <see cref="OnnxExternalDataReader"/> to read many tensors.
         /// </summary>
         public void ReadExternalTo(string modelDirectory, Span<byte> destination, long tensorByteOffset = 0)
         {
-            if (modelDirectory == null) throw new ArgumentNullException(nameof(modelDirectory));
-            if (tensorByteOffset < 0) throw new ArgumentOutOfRangeException(nameof(tensorByteOffset));
-            var range = GetExternalRange();
-            string path = ResolveLocation(modelDirectory, range.Location);
-            // No FileOptions.SequentialScan: on Windows it made repeat loads of cached files about 3.5x slower.
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            long fileLength = stream.Length;
-            if (range.Offset > fileLength) throw new InvalidDataException("External tensor starts beyond its file.");
-            long available = range.Length ?? (fileLength - range.Offset);
-            if (available > fileLength - range.Offset) throw new InvalidDataException("External tensor exceeds its file.");
-            if (tensorByteOffset > available || destination.Length > available - tensorByteOffset)
-                throw new InvalidDataException("Destination read exceeds the external tensor range.");
-            stream.Position = range.Offset + tensorByteOffset;
-            while (!destination.IsEmpty)
-            {
-                // Bound the temporary buffer some runtimes use for Stream.Read(Span).
-                int read = stream.Read(destination.Slice(0, Math.Min(ReadChunkBytes, destination.Length)));
-                if (read == 0) throw new EndOfStreamException("External tensor file ended early.");
-                destination = destination.Slice(read);
-            }
+            using var reader = new OnnxExternalDataReader(modelDirectory);
+            reader.Read(this, destination, tensorByteOffset);
         }
 
         ReadOnlySpan<byte> Slice(TensorPayloadRange range) =>
@@ -296,19 +276,6 @@ namespace Doji.ONNX
             if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long number))
                 throw new InvalidDataException("Invalid external tensor offset or length.");
             return number;
-        }
-
-        static string ResolveLocation(string directory, string location)
-        {
-            if (Path.IsPathRooted(location)) throw new InvalidDataException("External tensor location must be relative.");
-            foreach (string part in location.Split('/', '\\'))
-                if (part == "..") throw new InvalidDataException("External tensor location cannot contain parent components.");
-            string root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                + Path.DirectorySeparatorChar;
-            string path = Path.GetFullPath(Path.Combine(root, location.Replace('\\', Path.DirectorySeparatorChar)));
-            var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            if (!path.StartsWith(root, comparison)) throw new InvalidDataException("External tensor location escaped its directory.");
-            return path;
         }
     }
 

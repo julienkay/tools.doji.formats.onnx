@@ -75,14 +75,26 @@ External files are raw tensor bytes described by ONNX `external_data` entries.
 it does not open the file. Missing length stays null. See the
 [ONNX external data specification](https://onnx.ai/onnx/repo-docs/ExternalData).
 
-`ReadExternalTo(modelDirectory, Span<byte>, tensorByteOffset)` reads stored
-bytes into the destination without conversion. It rejects rooted locations,
-`..` components and paths that resolve outside the model directory. It
-validates file size, tensor range and destination size. `tensorByteOffset` is
-64-bit, so a tensor larger than one destination (or than 2 GiB) can be read in
-chunks. Reads go through `FileStream` in 1 MiB slices, which bounds the
-temporary buffer some runtimes use for `Stream.Read(Span<byte>)`. A sparse-file
-test reads from a 3 GiB file offset without allocating a multi-gigabyte buffer.
+`OnnxExternalDataReader(modelDirectory)` reads stored bytes without conversion
+into a `Span<byte>` or a `byte[]` range. It rejects rooted locations, `..`
+components and paths that resolve outside the model directory. It validates
+file size, tensor range and destination size. `tensorByteOffset` is 64-bit, so a
+tensor larger than one destination (or than 2 GiB) can be read in chunks.
+
+The reader validates each location once and keeps one open `FileStream` (and
+its length) per external file until it is disposed. It is not thread-safe.
+`OnnxTensorData.ReadExternalTo` wraps a reader for a single tensor. Measured in
+the model loader on MiniLM with 102 external tensors (86 MiB), reads alone:
+
+- opening the file once per tensor cost about 39 ms;
+- `Read(Span<byte>)` cost about 20 ms more than `Read(byte[])`, because Unity's
+  Mono `FileStream` has no span read and copies through a pooled buffer;
+- `FileOptions.SequentialScan` made repeat loads of cached files on Windows
+  about 3.5x slower, so files are opened without it.
+
+Span reads go in 1 MiB slices to bound that pooled buffer. Array reads call
+`Stream.Read(byte[], ...)` directly. A sparse-file test reads from a 3 GiB file
+offset without allocating a multi-gigabyte buffer.
 
 CPU parser timings do not establish GPU loading performance. Measure end to end
 in the model loader: file to Inference Engine `Model`, with time and peak memory.

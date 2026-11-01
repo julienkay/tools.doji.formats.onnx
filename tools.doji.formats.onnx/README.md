@@ -45,6 +45,7 @@ example an inference engine's weight arrays:
 ```csharp
 OnnxModelData data = OnnxModelData.Load("model.onnx");
 ModelProto model = data.Model; // tensor RawData is null, typed data lists are empty
+using var external = new OnnxExternalDataReader(modelDirectory);
 
 foreach (TensorProto initializer in model.Graph.Initializer)
 {
@@ -52,7 +53,7 @@ foreach (TensorProto initializer in model.Graph.Initializer)
     if (tensor.IsExternal)
     {
         var bytes = new byte[tensor.GetExternalRange().Length.Value];
-        tensor.ReadExternalTo(modelDirectory, bytes);
+        external.Read(tensor, bytes);
     }
     else if (tensor.TryGetRawBytes(out ArraySegment<byte> raw))
     {
@@ -82,10 +83,14 @@ Raw segments and payloads borrow the input. Do not change the input while you
 use them. A segment keeps the whole input alive. Segment offsets are not aligned
 to the element size.
 
-`ReadExternalTo` reads stored bytes without conversion. Its location must be a
-relative path inside the model directory. Offsets are 64-bit, and
-`tensorByteOffset` lets you read a tensor larger than one destination in
-chunks.
+`OnnxExternalDataReader` reads stored bytes without conversion. It opens each
+external file once and reuses it for every tensor in that file; dispose it to
+close the files. Locations must be relative paths inside the model directory.
+Offsets are 64-bit, and `tensorByteOffset` lets you read a tensor larger than
+one destination in chunks. Prefer the `byte[]` overloads on Mono, where
+`Stream.Read(Span<byte>)` copies through a temporary buffer.
+`OnnxTensorData.ReadExternalTo` reads one tensor and opens the file for that
+call only.
 
 ## Read only the inputs
 
@@ -128,5 +133,5 @@ fields from newer ONNX versions are skipped.
 
 - Protobuf files are at most 2 GB. For larger models, ONNX stores tensors in
   external files. `ModelProto` parsers read the `ExternalData` entries but do
-  not open those files; `OnnxTensorData.ReadExternalTo` reads them.
+  not open those files; `OnnxExternalDataReader` reads them.
 - No serialization, JSON, or reflection API.
