@@ -28,6 +28,14 @@ namespace Doji.UnityProtoGen {
                         Name = PascalCase(Path.GetFileNameWithoutExtension(file.Name)) + ".cs",
                         Content = new FileGenerator(file, typeNames).Generate()
                     });
+                    response.File.Add(new CodeGeneratorResponse.Types.File {
+                        Name = "Burst/" + PascalCase(Path.GetFileNameWithoutExtension(file.Name)) + "Native.cs",
+                        Content = new NativeFileGenerator(file, typeNames).Generate()
+                    });
+                    response.File.Add(new CodeGeneratorResponse.Types.File {
+                        Name = PascalCase(Path.GetFileNameWithoutExtension(file.Name)) + "Span.cs",
+                        Content = new SpanFileGenerator(file, typeNames).Generate()
+                    });
                 }
             } catch (NotSupportedException e) {
                 // protoc prints this error and exits with a non-zero status.

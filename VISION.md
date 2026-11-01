@@ -19,7 +19,9 @@ import UIs, and model managers such as `tools.doji.model-hub` and
 
 - **No runtime dependencies.** Do not depend on `Google.Protobuf`,
   `protobuf-net`, or ONNX Runtime. Only the build-time generator may use
-  `Google.Protobuf`.
+  `Google.Protobuf`. The base assembly has no dependencies. An internal,
+  experimental assembly uses Unity Burst and Collections for native parsing;
+  it is not public API.
 - **Explicit, generated code.** Parse with `switch` statements and direct
   field reads. No reflection or runtime schema metadata. Generated code stays
   simple, deterministic, and readable.

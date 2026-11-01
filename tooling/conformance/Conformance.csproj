@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CS8618;CS8603;CS8625;CS8600</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Protoc Condition="'$(Protoc)' == ''">protoc</Protoc>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.33.0" />
+    <Compile Include="Program.cs" />
+    <Compile Include="../../tools.doji.formats.onnx/Runtime/Onnx.cs" Link="ManagedOnnx.cs" />
+    <Compile Include="../../tools.doji.formats.onnx/Runtime/ProtoReader.cs" Link="ProtoReader.cs" />
+    <Compile Include="../../tools.doji.formats.onnx/Runtime/OnnxSpan.cs" Link="OnnxSpan.cs" />
+    <Compile Include="../../tools.doji.formats.onnx/Runtime/ProtoSpanReader.cs" Link="ProtoSpanReader.cs" />
+    <Compile Include="../../tools.doji.formats.onnx/Runtime/OnnxModelData.cs" Link="OnnxModelData.cs" />
+    <Compile Include="$(IntermediateOutputPath)Onnx.cs" />
+  </ItemGroup>
+  <Target Name="GenerateOfficialOnnx" BeforeTargets="CoreCompile">
+    <Exec Command="&quot;$(Protoc)&quot; --csharp_out=&quot;$(IntermediateOutputPath).&quot; -I ../../onnx ../../onnx/onnx.proto3" />
+  </Target>
+</Project>

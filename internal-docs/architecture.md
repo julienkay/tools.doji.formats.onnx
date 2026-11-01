@@ -21,7 +21,9 @@ CodeGeneratorRequest  ->  protoc-gen-unity  ->  Onnx.cs
 |---|---|---|
 | `protoc-gen-unity` | Yes | Build time only. Plugin requests are protobuf messages. |
 | Generated `Onnx.cs` | No | Ships in the package. |
+| `OnnxSpan.cs`, `ProtoSpanReader`, `OnnxModelData` | No | Direct-buffer parsing and tensor ranges in the base assembly. |
 | `ProtoReader`, `OnnxModelSignatureReader` | No | Ship in the package. |
+| `Doji.Onnx.Burst` | No | Internal, experimental assembly; uses only Unity Burst and Collections. No public API. |
 | Comparison checks against official C# output | Yes | Never shipped. |
 
 ## Components
@@ -30,7 +32,7 @@ CodeGeneratorRequest  ->  protoc-gen-unity  ->  Onnx.cs
 
 A .NET 8 console program that `protoc` runs as a plugin. It reads the
 `CodeGeneratorRequest` from stdin, builds a symbol table of all message and
-enum names, and writes one C# file per input `.proto`. It reports unsupported
+enum names, and writes managed and native C# files per input `.proto`. It reports unsupported
 schema features (proto2, groups, maps, proto3 `optional`) as a protoc error.
 See [code-generation.md](code-generation.md).
 
@@ -45,6 +47,27 @@ One `sealed partial` class per message, one enum per enum, in namespace
 Wire-format primitives: varints, fixed-size values, length-delimited values,
 field skipping, and bounds checks. See
 [proto-reader-runtime.md](proto-reader-runtime.md).
+
+### Span parser and deferred tensor data
+
+The direct span parser in `OnnxSpan.cs` is the default way to read a model. It
+uses the same managed types as `Onnx.cs`. `OnnxModelData` uses the same parser,
+retains validated tensor ranges instead of tensor data, and decodes or reads
+that data into caller storage. See [buffer-parsing.md](buffer-parsing.md).
+
+### Experimental native parser
+
+`NativeFileGenerator.cs` emits `Runtime/Burst/OnnxNative.cs`: explicit ONNX
+schema switches for the native scanner and conversion to the existing managed
+types. `NativeProtoReader` reads bounded wire values through pointers, and
+`NativeOnnxModel` owns a flat native index over borrowed input. Parsing and
+packed-varint conversion run synchronous Burst jobs.
+
+All its types are internal. `InternalsVisibleTo` exposes them to the Burst
+tests and the player benchmark assembly only. It is kept for comparison: in an
+IL2CPP player it is faster than the span parser only for packed varints. The
+assembly is excluded when Burst or Collections is absent; the base assembly
+retains zero dependencies. See [native-parser.md](native-parser.md).
 
 ### `OnnxModelSignatureReader`
 

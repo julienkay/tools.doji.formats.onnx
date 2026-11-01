@@ -1,12 +1,13 @@
 # protoc-gen-unity
 
 A `protoc` plugin that generates the dependency-free C# deserializers in
-`tools.doji.formats.onnx/Runtime/Onnx.cs` from `onnx/onnx.proto3`.
+`tools.doji.formats.onnx/Runtime/Onnx.cs` and the optional native parser
+`Runtime/Burst/OnnxNative.cs` and `Runtime/OnnxSpan.cs` from `onnx/onnx.proto3`.
 
 ## Goals
 
-- Generated code needs no `Google.Protobuf` and no reflection. It calls only
-  `ProtoReader`.
+- Generated code needs no `Google.Protobuf` and no reflection. Managed code
+  calls `ProtoReader`; native code calls `NativeProtoReader`.
 - Works on every platform Unity supports, including IL2CPP and Web.
 - Deserialization only.
 - Correct proto3 wire format: unknown fields are skipped, packed and unpacked
@@ -17,7 +18,6 @@ A `protoc` plugin that generates the dependency-free C# deserializers in
 - Serialization, JSON, reflection, or descriptors.
 - proto2, groups, `map<>`, and proto3 `optional`. Generation fails with a protoc
   error if a schema uses them.
-- Beating `Google.Protobuf` on speed or memory.
 
 ## Regenerate `Onnx.cs`
 
@@ -34,7 +34,9 @@ project, or run protoc from the repository root:
 protoc --plugin=protoc-gen-unity=protoc-gen-unity/bin/Release/net8.0/protoc-gen-unity.exe --unity_out=tools.doji.formats.onnx/Runtime -I onnx onnx/onnx.proto3
 ```
 
-Commit the regenerated file together with the generator change.
+Commit all three regenerated files together with the generator change. The stream
+parser remains the reference implementation; the internal, experimental Burst
+assembly is compiled only when Burst and Collections are installed.
 
 The plugin takes no options. Generation fails if protoc passes any.
 

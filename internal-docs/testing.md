@@ -22,6 +22,10 @@ unity test projects/Onnx --mode EditMode
 | `GeneratedParserTests.cs` | Generated `Onnx.cs`: enum values, negative int32, packed and unpacked repeated scalars, unknown fields, wire-type mismatches, nested and merged messages, bounds errors, oneofs, non-seekable and short-read streams, sealed types |
 | `OnnxModelSignatureReaderTests.cs` | Streaming signature reads, payload skipping, bounds errors |
 | `ProtoTestStreams.cs` | Helpers: `ProtoWriter` builds wire bytes; `TrickleStream` returns one byte per read and can refuse seeking |
+| `Tests/Burst/NativeParserTests.cs` | Actual Burst execution, managed parity, zero-copy payloads, packed block boundaries, unknown fields, oneofs, merges, malformed lengths/varints and nesting bounds |
+| `Tests/Burst/NativeParserBenchmarks.cs` | Synthetic files and separate native indexing, full materialization and managed-reference measurements |
+| `SpanParserTests.cs` | Direct buffer parsing, packed/unpacked fields, bit preservation, strings, slices, unknown fields, oneofs, merges, malformed input, depth and official corpus |
+| `TensorRangeTests.cs` | `OnnxModelData`: tensor lookup, borrowed raw bytes, decoding of every inline field into the raw_data layout, range order, raw last-value semantics, encoded validation, 64-bit external descriptors, external reads with bounds, chunks and a sparse file with a 3 GiB offset |
 
 ## Rules
 
@@ -39,3 +43,27 @@ Before a release or after a generator change, compare the generated parser with
 both, and compare every field. Use real models and random `ModelProto`s
 serialized by the official library. This check is not part of the package
 because the package must not depend on `Google.Protobuf`.
+
+The build-time tool in `tooling/conformance` performs this independent check
+and saves 128 deterministic models to `projects/Onnx/Logs/Conformance`:
+
+```powershell
+dotnet run --project tooling/conformance -c Release
+```
+
+`OfficialParserCorpus_MatchesManagedReference` then parses every corpus file
+through the Burst scanner and generated materializer and compares every
+property with the verified reference. Without the optional corpus, this test
+is skipped. Neither the tool nor its dependencies ship with the package.
+
+For repeatable tests and large-file benchmarks, run
+`tooling/benchmarks/Run-UnityBenchmarks.ps1` with `-EditorPath` pointing to the
+project's Editor. It checks the project lock, bounds each process, validates
+fresh test XML and benchmark JSON, and leaves logs under `projects/Onnx/Logs`.
+See [native-parser.md](native-parser.md) for measurement details.
+
+`Run-PlayerBenchmarks.ps1` builds an isolated, non-development Windows player
+under the ignored Logs directory. It reuses the same benchmark sources, records
+the backend and safety-check define, validates the build result and player JSON,
+and compares every emitted fixture tensor value and node field exactly outside
+timed regions. A reference SHA-256 is computed once for report provenance.

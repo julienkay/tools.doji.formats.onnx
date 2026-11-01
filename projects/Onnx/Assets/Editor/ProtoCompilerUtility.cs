@@ -83,6 +83,13 @@ namespace Doji.Protobuf
             }
 
             File.Copy(sourcePath, targetPath, true);
+            string nativeSource = Path.Combine(outputDir, "Burst", "OnnxNative.cs");
+            string nativeTarget = Path.Combine(Path.GetDirectoryName(targetPath), "Burst", "OnnxNative.cs");
+            if (!File.Exists(nativeSource))
+                throw new FileNotFoundException("Generator did not write the native parser.", nativeSource);
+            Directory.CreateDirectory(Path.GetDirectoryName(nativeTarget));
+            File.Copy(nativeSource, nativeTarget, true);
+            File.Copy(Path.Combine(outputDir, "OnnxSpan.cs"), Path.Combine(Path.GetDirectoryName(targetPath), "OnnxSpan.cs"), true);
             AssetDatabase.Refresh();
             Debug.Log("Regenerated " + targetPath);
         }

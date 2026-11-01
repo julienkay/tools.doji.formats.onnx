@@ -9,6 +9,18 @@ ONNX files, and it does not run models.
 
 ## Read a whole model
 
+Use the span parser. It reads a managed buffer, decodes strings without a
+temporary byte array, and copies packed fixed-width values in bulk:
+
+```csharp
+ModelProto model = ModelProto.Deserialize(bytes.AsSpan());
+// Includes reading the file into managed memory:
+ModelProto loaded = ModelProto.Load("model.onnx");
+```
+
+`Deserialize(Stream)` is the original parser. It reads from any stream and is
+kept as the reference implementation:
+
 ```csharp
 using Doji.ONNX;
 
@@ -23,6 +35,57 @@ foreach (NodeProto node in model.Graph.Node)
 `Deserialize` loads every field into memory, including tensor `RawData`, so it
 needs about as much memory as the file size. A non-seekable stream is copied into
 memory first.
+
+## Load tensor data into your own storage
+
+`OnnxModelData` parses the model metadata and leaves tensor data in the input
+buffer. Use it when tensor bytes go straight to their final storage, for
+example an inference engine's weight arrays:
+
+```csharp
+OnnxModelData data = OnnxModelData.Load("model.onnx");
+ModelProto model = data.Model; // tensor RawData is null, typed data lists are empty
+
+foreach (TensorProto initializer in model.Graph.Initializer)
+{
+    if (!data.TryGetData(initializer, out OnnxTensorData tensor)) continue;
+    if (tensor.IsExternal)
+    {
+        var bytes = new byte[tensor.GetExternalRange().Length.Value];
+        tensor.ReadExternalTo(modelDirectory, bytes);
+    }
+    else if (tensor.TryGetRawBytes(out ArraySegment<byte> raw))
+    {
+        // No copy: the segment points into the loaded file buffer.
+    }
+    else
+    {
+        var bytes = new byte[tensor.DecodedByteLength];
+        tensor.DecodeTo(bytes); // float_data, int32_data, int64_data, ...
+    }
+}
+```
+
+`TryGetData` finds the data of any `TensorProto` in `Model`, including
+`Constant` node values and sparse tensors. `DecodeTo` and `ReadExternalTo`
+write into any `Span<byte>`: a managed array, a `NativeArray` or memory from
+`GraphicsBuffer.LockBufferForWrite`.
+
+Decoded data has the `raw_data` layout: row-major, little-endian elements, and
+4-bit types packed two per byte. `int32_data` values are narrowed to the element
+size of the data type (for example `FLOAT16` to 2 bytes). A tensor that stores
+data in more than one field, or in a field that does not match its data type,
+throws `InvalidDataException`. String tensors have no `raw_data` layout; read
+their `string_data` payloads through `Payloads` and `GetEncodedPayload`.
+
+Raw segments and payloads borrow the input. Do not change the input while you
+use them. A segment keeps the whole input alive. Segment offsets are not aligned
+to the element size.
+
+`ReadExternalTo` reads stored bytes without conversion. Its location must be a
+relative path inside the model directory. Offsets are 64-bit, and
+`tensorByteOffset` lets you read a tensor larger than one destination in
+chunks.
 
 ## Read only the inputs
 
@@ -64,6 +127,6 @@ fields from newer ONNX versions are skipped.
 ## Limits
 
 - Protobuf files are at most 2 GB. For larger models, ONNX stores tensors in
-  external files; the package reads the `ExternalData` entries but does not
-  open those files.
+  external files. `ModelProto` parsers read the `ExternalData` entries but do
+  not open those files; `OnnxTensorData.ReadExternalTo` reads them.
 - No serialization, JSON, or reflection API.

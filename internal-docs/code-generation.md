@@ -4,6 +4,23 @@
 generated behavior here, then regenerate `Onnx.cs` (see
 [protoc-gen-unity/README.md](../protoc-gen-unity/README.md)).
 
+The same invocation emits `Runtime/Burst/OnnxNative.cs` through
+`NativeFileGenerator.cs`. It generates one explicit `switch (fieldNumber)` per
+message, dispatches known fields to native wire primitives, and emits managed
+materializers using the original property setters (including oneof setters).
+All outputs must be regenerated together. Schema relationships remain in
+generated code, with no runtime descriptors or reflection. See
+[native-parser.md](native-parser.md).
+
+`SpanFileGenerator.cs` emits a separate `OnnxSpan.cs` partial file with direct
+`ReadOnlySpan<byte>` deserialization. It shares the original message types,
+setters and oneof rules, leaving `Onnx.cs` untouched. Packed fixed-width values
+use `MemoryMarshal.Cast` and bulk list append, with explicit big-endian handling.
+Generated tensor cases can validate and capture payload ranges instead of
+materializing values when invoked through `OnnxModelData`. Schema decisions
+about which tensor fields can be deferred stay in the generator. See
+[buffer-parsing.md](buffer-parsing.md).
+
 ## Rules
 
 - Output is deterministic and uses `\n` line endings on every OS.
