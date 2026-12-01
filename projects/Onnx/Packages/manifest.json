@@ -1,6 +1,12 @@
 {
   "dependencies": {
     "com.unity.ide.rider": "3.0.40",
+    "com.unity.pipeline": "0.8.0-exp.1",
+    "com.unity.render-pipelines.universal": "17.6.0",
+    "com.unity.ugui": "2.6.0",
+    "com.unity.upm-publishing-tools": "0.3.3",
+    "tools.doji.formats.onnx": "file:../../../tools.doji.formats.onnx",
+    "tools.doji.formats.onnx.burst": "file:../../../tools.doji.formats.onnx.burst",
     "com.unity.modules.adaptiveperformance": "1.0.0",
     "com.unity.modules.ai": "1.0.0",
     "com.unity.modules.androidjni": "1.0.0",
@@ -23,12 +29,7 @@
     "com.unity.modules.unitywebrequesttexture": "1.0.0",
     "com.unity.modules.unitywebrequestwww": "1.0.0",
     "com.unity.modules.video": "1.0.0",
-    "com.unity.modules.xr": "1.0.0",
-    "com.unity.pipeline": "0.8.0-exp.1",
-    "com.unity.render-pipelines.universal": "17.6.0",
-    "com.unity.ugui": "2.6.0",
-    "tools.doji.formats.onnx": "file:../../../tools.doji.formats.onnx",
-    "tools.doji.formats.onnx.burst": "file:../../../tools.doji.formats.onnx.burst"
+    "com.unity.modules.xr": "1.0.0"
   },
   "testables": [
     "tools.doji.formats.onnx",
