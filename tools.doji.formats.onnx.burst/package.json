@@ -10,7 +10,7 @@
     "email": "support@doji-tech.com"
   },
   "dependencies": {
-    "tools.doji.formats.onnx": "1.0.0",
+    "tools.doji.formats.onnx": "0.1.0",
     "com.unity.burst": "1.8.26",
     "com.unity.collections": "2.6.3"
   }
