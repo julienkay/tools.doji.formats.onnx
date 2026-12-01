@@ -33,7 +33,7 @@ foreach (NodeProto node in model.Graph.Node)
 
 Two more readers save memory. `OnnxModelData` leaves the tensor data in the file buffer, so weights go straight to their final storage. `OnnxModelSignatureReader` reads only the graph inputs: a few kilobytes, even of a multi-gigabyte model. The [package README](tools.doji.formats.onnx/README.md) compares the readers and covers external data.
 
-The package reads ONNX files. It doesn't write them or run models: [ONNX Model Loader](https://github.com/julienkay/tools.doji.onnx-model-loader) turns them into Unity Inference Engine models.
+The package reads ONNX files. It doesn't write them or run models: [ONNX Model Loader](https://github.com/julienkay/tools.doji.onnx-model-loader) builds on it to turn them into Unity Inference Engine models.
 
 ## Development
 
